@@ -180,6 +180,7 @@ fun AodStylePickerDialog(
 
     var mediaControlsEnabled by remember { mutableStateOf(SettingsManager.isAodMediaEnabled(context)) }
     var lockEnabled by remember { mutableStateOf(SettingsManager.isAodLockEnabled(context)) }
+    var wallpaperEnabled by remember { mutableStateOf(SettingsManager.isAodWallpaperEnabled(context)) }
     var showTextOptionsDialog by remember { mutableStateOf(false) }
     var showAnalogOptionsDialog by remember { mutableStateOf(false) }
 
@@ -204,6 +205,7 @@ fun AodStylePickerDialog(
         confirmButtonText = stringResource(R.string.select),
         onConfirmButtonClick = {
             SettingsManager.setAodLockEnabled(context, lockEnabled)
+            SettingsManager.setAodWallpaperEnabled(context, wallpaperEnabled)
             onStyleSelected(styles[selectedIndex], mediaControlsEnabled)
         },
         content = {
@@ -213,7 +215,7 @@ fun AodStylePickerDialog(
             ) {
                 HorizontalCenteredHeroCarousel(
                     state = carouselState,
-                    maxItemWidth = maxItemWidth,
+                    preferredItemWidth = maxItemWidth,
                     modifier = Modifier
                         .height(carouselHeight)
                         .fillMaxWidth(),
@@ -290,6 +292,28 @@ fun AodStylePickerDialog(
                     Switch(
                         checked = mediaControlsEnabled,
                         onCheckedChange = { mediaControlsEnabled = it }
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(8.dp))
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 24.dp, vertical = 8.dp)
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = stringResource(R.string.aod_wallpaper_background),
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Switch(
+                        checked = wallpaperEnabled,
+                        onCheckedChange = { wallpaperEnabled = it }
                     )
                 }
 

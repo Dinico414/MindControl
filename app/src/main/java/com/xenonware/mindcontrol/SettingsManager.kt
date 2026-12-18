@@ -78,7 +78,12 @@ object SettingsManager {
     const val ACTION_SIZE_4_3 = "SIZE_4_3"
     const val ACTION_SIZE_16_9 = "SIZE_16_9"
 
+    const val ACTION_DENSITY_300_400 = "DENSITY_300_400"
+    const val ACTION_DENSITY_300_200 = "DENSITY_300_200"
     const val ACTION_DENSITY_CYCLE = "DENSITY_CYCLE"
+    const val ACTION_DENSITY_UP = "DENSITY_UP"
+    const val ACTION_DENSITY_DOWN = "DENSITY_DOWN"
+    const val ACTION_DENSITY_200 = "DENSITY_200"
     const val ACTION_DENSITY_300 = "DENSITY_300"
     const val ACTION_DENSITY_400 = "DENSITY_400"
     const val ACTION_CUSTOM_SIZE_TOGGLE = "CUSTOM_SIZE_TOGGLE"
@@ -254,13 +259,6 @@ object SettingsManager {
         stick("R-Right", isLeft = false, x = 1, y = 0, R.drawable.game_stick_r_right_24px)
     }
 
-    /**
-     * Linux HID usage code for an Android controller key code, or 0 when there is none.
-     *
-     * The resident device is driven by HID usages (BTN_A, BTN_TL …) rather than Android key
-     * codes, so bindings are translated on the way out. Kept here as a pure function so it can be
-     * unit tested without a device.
-     */
     fun hidCodeFor(androidKeyCode: Int): Int = when (androidKeyCode) {
         android.view.KeyEvent.KEYCODE_BUTTON_A -> 0x130
         android.view.KeyEvent.KEYCODE_BUTTON_B -> 0x131
@@ -268,22 +266,16 @@ object SettingsManager {
         android.view.KeyEvent.KEYCODE_BUTTON_Y -> 0x134
         android.view.KeyEvent.KEYCODE_BUTTON_L1 -> 0x136
         android.view.KeyEvent.KEYCODE_BUTTON_R1 -> 0x137
-        // L2 / R2 are analog trigger axes, handled by sendPadTrigger, not as buttons.
         android.view.KeyEvent.KEYCODE_BUTTON_L2 -> 0
         android.view.KeyEvent.KEYCODE_BUTTON_R2 -> 0
-        // SELECT is 158 (0x09e) on the stock Xbox keylayout, not the 0x13a a generic pad would
-        // use. Sending the wrong code meant the tester never saw it.
         android.view.KeyEvent.KEYCODE_BUTTON_SELECT -> 0x09e
         android.view.KeyEvent.KEYCODE_BUTTON_START -> 0x13b
         android.view.KeyEvent.KEYCODE_BUTTON_MODE -> 0x13c
         android.view.KeyEvent.KEYCODE_BUTTON_THUMBL -> 0x13d
         android.view.KeyEvent.KEYCODE_BUTTON_THUMBR -> 0x13e
-        // D-pad is NOT sent as button codes: the Xbox keylayout maps it to the hat axes, so the
-        // direction is carried by ABS_HAT0X / ABS_HAT0Y instead (see sendPadDpad).
         else -> 0
     }
 
-    /** Which trigger a key code refers to, or null when it is not a trigger. */
     fun isTriggerKey(androidKeyCode: Int): Boolean =
         androidKeyCode == android.view.KeyEvent.KEYCODE_BUTTON_L2 ||
             androidKeyCode == android.view.KeyEvent.KEYCODE_BUTTON_R2
@@ -533,6 +525,7 @@ object SettingsManager {
     private const val KEY_AOD_STYLE = "aod_style"
     private const val KEY_AOD_MEDIA_ENABLED = "aod_media_enabled"
     private const val KEY_AOD_LOCK_ENABLED = "aod_lock_enabled"
+    private const val KEY_AOD_WALLPAPER_ENABLED = "aod_wallpaper_enabled"
     private const val KEY_SHOW_LIFT_TO_WAKE_WARNING = "show_lift_to_wake_warning"
 
     private const val KEY_TEXT_CLOCK_LAYOUT = "text_clock_layout"
@@ -939,6 +932,18 @@ object SettingsManager {
 
     fun setAodLockEnabled(context: Context, enabled: Boolean) {
         prefs(context).edit { putBoolean(KEY_AOD_LOCK_ENABLED, enabled) }
+    }
+
+    /**
+     * Whether the AOD shows the current device wallpaper, heavily darkened, behind the clock instead
+     * of a plain black background. While media is playing and media controls are enabled, the album
+     * art takes over as the background instead.
+     */
+    fun isAodWallpaperEnabled(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_AOD_WALLPAPER_ENABLED, false)
+
+    fun setAodWallpaperEnabled(context: Context, enabled: Boolean) {
+        prefs(context).edit { putBoolean(KEY_AOD_WALLPAPER_ENABLED, enabled) }
     }
 
     fun shouldShowLiftToWakeWarning(context: Context): Boolean =

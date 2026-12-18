@@ -5,24 +5,23 @@ plugins {
 
 android {
     namespace = "com.xenonware.mindcontrol"
+    // Compose foundation/ui/animation 1.13.1 and Xenon-Commons 4.0 both require compiling against
+    // 37.1+/37.2 respectively, so the minor platform is pinned explicitly.
     compileSdk = 37
+    compileSdkMinor = 2
 
     defaultConfig {
         applicationId = "com.xenonware.mindcontrol"
         minSdk = 35
-        targetSdk = 37
+        targetSdk = 38
         versionCode = 5
-        versionName = "3.0"
+        versionName = "4.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("String", "FEATURE_DROP", "\"${libs.versions.featureDrop.get()}\"")
 
-        // Pinned: 28.2.13676358 is missing build/cmake/android.toolchain.cmake on this machine,
-        // so Gradle's default NDK cannot configure the native build.
         ndkVersion = "30.0.16248370"
 
-        // The virtual gamepad helper is a native executable. x86_64 is kept so emulator and
-        // ChromeOS builds still resolve the binary.
         ndk {
             abiFilters += listOf("arm64-v8a", "x86_64")
         }

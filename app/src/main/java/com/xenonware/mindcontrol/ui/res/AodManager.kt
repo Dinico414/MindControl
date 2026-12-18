@@ -4,6 +4,7 @@ import android.service.notification.StatusBarNotification
 import android.util.Log
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -68,9 +69,17 @@ fun UnifiedAodStyle(
             .fillMaxSize()
             .offset { IntOffset(0, offsetY.roundToInt()) }
     ) {
-        // Background: Album Art
-        if (isMediaEnabled) {
-            AodAlbumArtBackground(mediaInfo = mediaInfo, isActive = isActive)
+        // Background: album art takes over as soon as media is available, otherwise the host window
+        // shows the (heavily darkened) wallpaper when the user enabled it in the AOD dialog.
+        val showAlbumArt = isMediaEnabled && mediaInfo?.albumArt != null
+        Crossfade(
+            targetState = showAlbumArt,
+            animationSpec = tween(durationMillis = 600),
+            label = "aodBackgroundCrossfade"
+        ) { hasAlbumArt ->
+            if (hasAlbumArt) {
+                AodAlbumArtBackground(mediaInfo = mediaInfo, isActive = isActive)
+            }
         }
 
         Column(
@@ -118,9 +127,17 @@ fun UnifiedAodStyle(
 
 @Composable
 fun AodAlbumArtBackground(mediaInfo: MediaInfo?, isActive: Boolean) {
-    if (mediaInfo?.albumArt != null) {
+    val albumArt = mediaInfo?.albumArt
+    if (albumArt != null) {
+        // Opaque base: the AOD window surface is translucent so the wallpaper can show through, and
+        // the album art has to fully replace it instead of blending with it.
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color.Black)
+        )
         Image(
-            bitmap = mediaInfo.albumArt.asImageBitmap(),
+            bitmap = albumArt.asImageBitmap(),
             contentDescription = null,
             modifier = Modifier
                 .fillMaxSize()

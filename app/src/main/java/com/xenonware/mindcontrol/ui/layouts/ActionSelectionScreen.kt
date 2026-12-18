@@ -632,7 +632,12 @@ fun DisplayTab(
         SettingsManager.ACTION_CUSTOM_SIZE_TOGGLE,
     )
     val densityActions = listOf(
+        SettingsManager.ACTION_DENSITY_300_400,
+        SettingsManager.ACTION_DENSITY_300_200,
         SettingsManager.ACTION_DENSITY_CYCLE,
+        SettingsManager.ACTION_DENSITY_UP,
+        SettingsManager.ACTION_DENSITY_DOWN,
+        SettingsManager.ACTION_DENSITY_200,
         SettingsManager.ACTION_DENSITY_300,
         SettingsManager.ACTION_DENSITY_400,
         SettingsManager.ACTION_CUSTOM_DENSITY_TOGGLE,

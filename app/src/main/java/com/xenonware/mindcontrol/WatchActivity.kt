@@ -56,6 +56,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
@@ -129,6 +130,17 @@ class WatchActivity : ComponentActivity() {
         setTurnScreenOn(true)
 
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+
+        // The AOD window surface is translucent (see Theme.MindControl.Aod) so the system wallpaper
+        // can be composited behind it. Drawing the wallpaper ourselves is not an option:
+        // WallpaperManager.getDrawable() always throws a SecurityException from Android 14 on.
+        if (SettingsManager.isAodWallpaperEnabled(this)) {
+            window.addFlags(WindowManager.LayoutParams.FLAG_SHOW_WALLPAPER)
+            // The AOD is a lock screen surface: do not forward our drags/taps to a live wallpaper.
+            window.attributes = window.attributes.apply {
+                setWallpaperTouchEventsEnabled(false)
+            }
+        }
 
         // Hide navigation and status bars
         WindowCompat.setDecorFitsSystemWindows(window, false)
@@ -296,6 +308,7 @@ class WatchActivity : ComponentActivity() {
             val notifications by NotificationListener.activeNotificationsFlow.collectAsState()
             val rawMediaInfo by NotificationListener.activeMediaInfoFlow.collectAsState()
             val isMediaEnabled = remember { SettingsManager.isAodMediaEnabled(context) }
+            val isWallpaperEnabled = remember { SettingsManager.isAodWallpaperEnabled(context) }
             val mediaInfo = if (isMediaEnabled) rawMediaInfo else null
 
             val aodStyle = remember { SettingsManager.getAodStyle(context) }
@@ -316,10 +329,23 @@ class WatchActivity : ComponentActivity() {
                 }
             }
 
+            // Wallpaper background: heavily darkened so the clock stays readable while the device
+            // still gets a bit of its own identity. Off = plain black.
+            val wallpaperBackground = if (isWallpaperEnabled) {
+                Brush.verticalGradient(
+                    listOf(
+                        Color.Black.copy(alpha = 0.80f),
+                        Color.Black.copy(alpha = 0.90f)
+                    )
+                )
+            } else {
+                Brush.verticalGradient(listOf(Color.Black, Color.Black))
+            }
+
             BoxWithConstraints(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(Color.Black),
+                    .background(wallpaperBackground),
                 contentAlignment = Alignment.Center
             ) {
                 val screenWidth = constraints.maxWidth.toFloat()

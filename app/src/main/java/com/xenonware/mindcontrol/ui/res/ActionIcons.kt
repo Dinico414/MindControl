@@ -103,7 +103,12 @@ val SHELL_REQUIRED_ACTIONS = setOf(
     SettingsManager.ACTION_SIZE_4_3,
     SettingsManager.ACTION_SIZE_16_9,
     SettingsManager.ACTION_CUSTOM_SIZE_TOGGLE,
+    SettingsManager.ACTION_DENSITY_300_400,
+    SettingsManager.ACTION_DENSITY_300_200,
     SettingsManager.ACTION_DENSITY_CYCLE,
+    SettingsManager.ACTION_DENSITY_UP,
+    SettingsManager.ACTION_DENSITY_DOWN,
+    SettingsManager.ACTION_DENSITY_200,
     SettingsManager.ACTION_DENSITY_300,
     SettingsManager.ACTION_DENSITY_400,
     SettingsManager.ACTION_CUSTOM_DENSITY_TOGGLE,
@@ -213,7 +218,12 @@ fun getActionDisplayName(action: String): String {
         SettingsManager.ACTION_SIZE_4_3 -> R.string.action_size_4_3
         SettingsManager.ACTION_SIZE_16_9 -> R.string.action_size_16_9
         SettingsManager.ACTION_CUSTOM_SIZE_TOGGLE -> R.string.action_custom_size_toggle
+        SettingsManager.ACTION_DENSITY_300_400 -> R.string.action_density_300_400
+        SettingsManager.ACTION_DENSITY_300_200 -> R.string.action_density_300_200
         SettingsManager.ACTION_DENSITY_CYCLE -> R.string.action_density_cycle
+        SettingsManager.ACTION_DENSITY_UP -> R.string.action_density_up
+        SettingsManager.ACTION_DENSITY_DOWN -> R.string.action_density_down
+        SettingsManager.ACTION_DENSITY_200 -> R.string.action_density_200
         SettingsManager.ACTION_DENSITY_300 -> R.string.action_density_300
         SettingsManager.ACTION_DENSITY_400 -> R.string.action_density_400
         SettingsManager.ACTION_CUSTOM_DENSITY_TOGGLE -> R.string.action_custom_density_toggle
@@ -336,17 +346,22 @@ fun ActionIcon(action: String, modifier: Modifier = Modifier, tint: Color = Loca
         action == SettingsManager.ACTION_VOLUME_DIALOG -> Icons.Rounded.Tune
         action == SettingsManager.ACTION_MUTE_MIC_TOGGLE -> Icons.Rounded.MicOff
         action == SettingsManager.ACTION_ASPECT_RATIO_FULL_4_3 ||
-                action == SettingsManager.ACTION_ASPECT_RATIO_FULL_16_9 ||
-                action == SettingsManager.ACTION_ASPECT_RATIO_CYCLE ||
-                action == SettingsManager.ACTION_ASPECT_RATIO_FULL_4_3_16_9 ||
-                action == SettingsManager.ACTION_ASPECT_RATIO_UP ||
-                action == SettingsManager.ACTION_ASPECT_RATIO_DOWN ||
-                action == SettingsManager.ACTION_SIZE_FULL ||
-                action == SettingsManager.ACTION_SIZE_4_3 ||
-                action == SettingsManager.ACTION_SIZE_16_9 -> Icons.Rounded.AspectRatio
+        action == SettingsManager.ACTION_ASPECT_RATIO_FULL_16_9 ||
+        action == SettingsManager.ACTION_ASPECT_RATIO_CYCLE ||
+        action == SettingsManager.ACTION_ASPECT_RATIO_FULL_4_3_16_9 ||
+        action == SettingsManager.ACTION_ASPECT_RATIO_UP ||
+        action == SettingsManager.ACTION_ASPECT_RATIO_DOWN ||
+        action == SettingsManager.ACTION_SIZE_FULL ||
+        action == SettingsManager.ACTION_SIZE_4_3 ||
+        action == SettingsManager.ACTION_SIZE_16_9 -> Icons.Rounded.AspectRatio
+        action == SettingsManager.ACTION_DENSITY_300_400 ||
+        action == SettingsManager.ACTION_DENSITY_300_200 ||
         action == SettingsManager.ACTION_DENSITY_CYCLE ||
-                action == SettingsManager.ACTION_DENSITY_300 ||
-                action == SettingsManager.ACTION_DENSITY_400 -> Icons.Rounded.Straighten
+        action == SettingsManager.ACTION_DENSITY_UP ||
+        action == SettingsManager.ACTION_DENSITY_DOWN ||
+        action == SettingsManager.ACTION_DENSITY_200 ||
+        action == SettingsManager.ACTION_DENSITY_300 ||
+        action == SettingsManager.ACTION_DENSITY_400 -> Icons.Rounded.Straighten
         action == SettingsManager.ACTION_PREVIOUS -> Icons.Rounded.SkipPrevious
         action == SettingsManager.ACTION_NEXT -> Icons.Rounded.SkipNext
         action == SettingsManager.ACTION_PLAY_PAUSE -> Icons.Rounded.PlayArrow

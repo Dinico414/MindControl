@@ -11,4 +11,18 @@
         <item name="android:windowContentOverlay">@null</item>
         <item name="android:backgroundDimEnabled">true</item>
     </style>
+
+    <!--
+      AOD host theme. The window surface must be translucent for FLAG_SHOW_WALLPAPER to composite the
+      wallpaper behind it, so the background is transparent here and the Compose content paints the
+      black (or the darkened wallpaper scrim) itself. windowIsFloating is disabled so the window keeps
+      filling the display instead of shrinking to wrap its content.
+    -->
+    <style name="Theme.MindControl.Aod" parent="android:Theme.Black.NoTitleBar.Fullscreen">
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowIsFloating">false</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:windowContentOverlay">@null</item>
+    </style>
 </resources>

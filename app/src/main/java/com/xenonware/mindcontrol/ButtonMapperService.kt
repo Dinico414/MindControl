@@ -121,14 +121,12 @@ class ButtonMapperService : AccessibilityService() {
     private var shiftLongPressFired = false
     private var shiftLongPressRunnable: Runnable? = null
 
-    // TOAST: single reusable toast + de-dup between Shizuku and Accessibility sources
     private var keyToast: Toast? = null
     private var lastToastKeyCode: Int = -1
     private var lastToastTime = 0L
 
-    // Phantom SPACE suppression after CTRL_LEFT (113)
     private var ctrlLeftDownTime = 0L
-    private val swallowSpaceUp = mutableMapOf(false to false, true to false) // keyed by fromShizuku
+    private val swallowSpaceUp = mutableMapOf(false to false, true to false)
     private val phantomSpaceWindow = 150L // ms
 
     private lateinit var audioManager: AudioManager
@@ -138,10 +136,7 @@ class ButtonMapperService : AccessibilityService() {
 
     private val keyboardKeyCodes = SettingsManager.keyboardKeyCodes
 
-    /**
-     * The only actions that repeat while a button is held. Everything else fires once per hold:
-     * toggles would flip on/off, Paste would spam, emoji would open and close again, etc.
-     */
+
     private val repeatableActions = setOf(
         SettingsManager.ACTION_VOLUME_UP,
         SettingsManager.ACTION_VOLUME_DOWN,
@@ -168,10 +163,8 @@ class ButtonMapperService : AccessibilityService() {
     )
 
     private fun isRepeatableAction(keyCode: Int, action: String): Boolean = when {
-        // DEFAULT repeats only for volume keys; for keyboard keys it is re-sent once
         action == SettingsManager.ACTION_DEFAULT -> keyCode == 24 || keyCode == 25
         action in repeatableActions -> true
-        // Plain keys (letters, arrows, Backspace …) auto-repeat; shortcuts like Ctrl+V fire once
         action.startsWith(SettingsManager.PREFIX_KEY_INPUT) ->
             KeyInput.decode(action)?.let { !it.ctrl && !it.alt } ?: false
         else -> false
@@ -192,7 +185,6 @@ class ButtonMapperService : AccessibilityService() {
     )
 
     private fun hasCustomMapping(keyCode: Int, state: String): Boolean {
-        // Zero-latency: multi-press types can never fire, so they must not make the key "mapped"
         val types = if (SettingsManager.isZeroLatencyEnabled(this, keyCode)) {
             SettingsManager.ZERO_LATENCY_PRESS_TYPES
         } else {
@@ -233,7 +225,7 @@ class ButtonMapperService : AccessibilityService() {
                     false
                 }
             } else {
-                null // inconclusive - findFocus could not resolve a node
+                null
             }
         } catch (e: Exception) {
             Log.e(tag, "Error checking focused node", e)
@@ -248,7 +240,6 @@ class ButtonMapperService : AccessibilityService() {
         return fromFocusTree == true || isTextFocusActive
     }
 
-    /** Fresh (un-throttled) lookup of the focused editable field, or null. */
     private fun focusedEditableNode(): AccessibilityNodeInfo? = try {
         rootInActiveWindow?.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)?.takeIf { it.isEditable }
     } catch (_: Exception) {
@@ -265,14 +256,11 @@ class ButtonMapperService : AccessibilityService() {
         Log.d(tag, "Service Connected")
         instance = this
 
-        // Publish the stored profile so the UI starts in step with the service.
         ButtonState.setGamepadProfile(SettingsManager.getActiveGamepadProfile(this))
 
         updateLauncherPackages()
 
         val info = serviceInfo
-        // FLAG_HANDLE_VOLUME_KEYS + FLAG_INPUT_METHOD_EDITOR (type into the focused field directly,
-        // no Shizuku needed). Also declare flagInputMethodEditor in the accessibility service XML.
         info.flags = info.flags or 0x00000100 or AccessibilityServiceInfo.FLAG_INPUT_METHOD_EDITOR
         serviceInfo = info
 
@@ -295,19 +283,9 @@ class ButtonMapperService : AccessibilityService() {
         Shizuku.addRequestPermissionResultListener(permissionListener)
         tryStartMonitoring()
 
-        // Gamepad mode is also re-checked on a timer rather than only on window changes. Sync used
-        // to run solely when the foreground package changed, so it never happened when the service
-        // started while a chosen app was already open -- after a reboot, for example -- and the
-        // controller was then never advertised until the user switched apps twice.
         startGamepadWatchdog()
     }
 
-    /**
-     * Keeps the controller device in step with the foreground app, independently of window events.
-     *
-     * Cheap by design: it compares the current package against the last one it acted on, so the
-     * work happens only when the state actually differs.
-     */
     private val gamepadWatchdog = object : Runnable {
         override fun run() {
             try {
@@ -341,9 +319,6 @@ class ButtonMapperService : AccessibilityService() {
     // ---------------------------------------------------------------------
     // Gamepad notifications
     // ---------------------------------------------------------------------
-    //
-    // Uses its own channel and id so it never disturbs the foreground-service notification, and
-    // is silent: the user already knows they turned gamepad mode on.
 
     private val gamepadChannelId = "gamepad_channel"
     private val gamepadNotificationId = 2
@@ -357,7 +332,6 @@ class ButtonMapperService : AccessibilityService() {
         (getSystemService(NOTIFICATION_SERVICE) as NotificationManager).createNotificationChannel(channel)
     }
 
-    /** Tells the user a controller is being reported while a chosen app is in front. */
     private fun showGamepadNotification(packageName: String?) {
         ensureGamepadChannel()
         val label = runCatching {
@@ -386,7 +360,6 @@ class ButtonMapperService : AccessibilityService() {
         }
     }
 
-    /** Shows the current Shift state in the persistent notification so it's never "invisible". */
     private fun updateModifierIndicator() {
         val text = when {
             isShiftLockActive -> "⇪ Shift Lock on"
@@ -430,8 +403,8 @@ class ButtonMapperService : AccessibilityService() {
 
         when (event.eventType) {
             AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED -> {
-                isTextFocusActive = false // Reset focus on window change to force re-check
-                dpadFocusCursor = null // the focused node belongs to the old window
+                isTextFocusActive = false
+                dpadFocusCursor = null
                 val pkg = event.packageName?.toString()
                 val className = event.className?.toString()
 
@@ -440,9 +413,6 @@ class ButtonMapperService : AccessibilityService() {
                         previousPackageName = lastPackageName
                         lastPackageName = pkg
                         Log.d(tag, "App Track: Current=$lastPackageName, Previous=$previousPackageName")
-                        // Enter or leave gamepad mode for the app that just came to the front.
-                        // Posted off the main thread: creating or tearing down the controller does
-                        // block shell work, which must not run on the looper dispatching events.
                         gamepadHandler.post { syncGamepadForForegroundApp() }
                     }
                 }
@@ -466,13 +436,11 @@ class ButtonMapperService : AccessibilityService() {
             AccessibilityEvent.TYPE_VIEW_CLICKED -> {
                 val source = event.source
                 if (source != null) {
-                    // Broadened to cover Compose/WebView/search fields, not just *EditText*.
                     isTextFocusActive = source.isEditable || isEditableClass(source.className)
                     source.recycle()
                 }
             }
             AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED -> {
-                // Strong signal that a text field is the one receiving input right now.
                 val source = event.source
                 if (source != null) {
                     if (source.isEditable || isEditableClass(source.className)) {
@@ -487,17 +455,6 @@ class ButtonMapperService : AccessibilityService() {
     override fun onInterrupt() {}
 
     private val handler = Handler(Looper.getMainLooper())
-
-    /**
-     * Dedicated background thread for the resident-controller work.
-     *
-     * Creating or tearing down the gamepad involves blocking shell round-trips: staging the native
-     * helper (which can pipe the whole binary through the shell) and waiting on the helper's
-     * replies, each with its own timeout. Running that on [handler] -- which is the *main* looper --
-     * blocked the UI, and because the watchdog re-runs it on a timer the app could be stuck long
-     * enough to trigger "Input dispatching timed out". Everything that talks to [ShellManager]'s
-     * gamepad path is posted here instead.
-     */
     private val gamepadThread = android.os.HandlerThread("gamepad-sync").apply { start() }
     private val gamepadHandler = Handler(gamepadThread.looper)
     private val longPressRunnables = mutableMapOf<Int, Runnable>()
@@ -512,39 +469,24 @@ class ButtonMapperService : AccessibilityService() {
         val keyCode = event.keyCode
         val isDown = event.action == KeyEvent.ACTION_DOWN
 
-        // Our own shell-injected keys echo back here: pass them through untouched (prevents loops).
         if (isOwnInjectedKey(event)) return false
 
-        // Original behavior: auto-repeats are always swallowed (hold logic is handled by our own timers).
         if (event.repeatCount > 0) return true
 
         Log.v(tag, "ACCESSIBILITY RAW: keyCode=$keyCode action=${if (isDown) "DOWN" else "UP"} source=${event.source}")
 
-        // Block the SPACE that some hardware fires right after CTRL_LEFT
         if (shouldSwallowPhantomSpace(keyCode, isDown, fromShizuku = false)) return true
 
-        // TOAST: show for EVERY key the service receives, before any filtering
         if (isDown) showKeyToast(keyCode)
 
-        // Gamepad mode runs before the Shift machinery below. Shift consumes keys to re-send them
-        // shifted, so a key bound to a controller action would be swallowed and never reach the
-        // gamepad branch -- which is why binding Shift itself had no effect in gamepad mode.
-        //
-        // This covers *every* mappable key, bound or not: an unbound ("None") key is routed to the
-        // gamepad branch too, where it is consumed without reaching the app. Leaving it out here
-        // meant an unbound key never entered that branch and leaked through as a typing key.
         if (gamepadActive && keyCode in keyboardKeyCodes) {
             return handleKeyEvent(keyCode, isDown, fromShizuku = false)
         }
 
-        // Shift key itself (managed by default, reacts instantly – no multi-press wait)
         if (handleManagedShiftKey(event)) return true
 
-        // Shift Hold / Shift Lock / held Shift applied to physical keyboard typing
         if (handleShiftedTyping(event)) return true
 
-        // Emoji soft keyboard physical shortcut: Ctrl + . or Alt + . or Cmd/Meta + .
-        // (only real keyboards – our own injected events must never re-trigger it)
         if (keyCode == KeyEvent.KEYCODE_PERIOD && event.deviceId != KeyCharacterMap.VIRTUAL_KEYBOARD &&
             (event.isCtrlPressed || event.isAltPressed || event.isMetaPressed)
         ) {
@@ -557,23 +499,13 @@ class ButtonMapperService : AccessibilityService() {
         return !(!isSpecialKey && !isKeyboardKey) && handleKeyEvent(keyCode, isDown, fromShizuku = false)
     }
 
-    // Per-key press state shared by both event sources (Shizuku + Accessibility)
     private val logicalDownTime = mutableMapOf<Int, Long>()
     private val lastUnpairedUpTime = mutableMapOf<Int, Long>()
-
-    /**
-     * true if this event is the second copy of a press we already counted.
-     * A DOWN while the key is already down, or a UP while it is already up, is a copy.
-     * Only affects counting – the caller still returns the same consume/pass-through value as before.
-     */
     private class CountedEvent(val time: Long, val fromShizuku: Boolean, var copySeen: Boolean = false)
     private val lastCountedEvent = mutableMapOf<Pair<Int, Boolean>, CountedEvent>()
 
     private fun isDuplicatePressEvent(keyCode: Int, isDown: Boolean, fromShizuku: Boolean): Boolean {
         val now = SystemClock.uptimeMillis()
-        // The other source's copy of an event we already counted (also catches a lagging copy that
-        // only arrives after the whole press is done). Each counted event absorbs in most ONE copy,
-        // so a real quick second tap is never swallowed.
         val last = lastCountedEvent[keyCode to isDown]
         if (last != null && !last.copySeen && last.fromShizuku != fromShizuku && now - last.time < 300L) {
             last.copySeen = true
@@ -587,13 +519,11 @@ class ButtonMapperService : AccessibilityService() {
     private fun isDuplicateByState(keyCode: Int, isDown: Boolean, now: Long): Boolean {
         if (isDown) {
             val since = logicalDownTime[keyCode]
-            // 3 s safety net in case a UP was ever lost, so a key can never get stuck
             if (since != null && now - since < 3000L) return true
             logicalDownTime[keyCode] = now
             return false
         }
         if (logicalDownTime.remove(keyCode) != null) return false
-        // UP without a DOWN: camera up/down (132/133) may only report UPs – accept those once per 300 ms
         if (keyCode == 132 || keyCode == 133) {
             val last = lastUnpairedUpTime[keyCode] ?: 0L
             if (now - last < 300L) return true
@@ -604,9 +534,6 @@ class ButtonMapperService : AccessibilityService() {
     }
 
     private fun isOwnInjectedKey(event: KeyEvent): Boolean {
-        // Shell-injected keys come from the virtual keyboard device. A real key (e.g. the physical
-        // Shift) is NEVER treated as ours – before, a real Shift pressed within 2 s of an injected
-        // Shift+key was passed through, which made Better Shift randomly stop working.
         if (event.deviceId != KeyCharacterMap.VIRTUAL_KEYBOARD) return false
         val keyCode = event.keyCode
         val isDown = event.action == KeyEvent.ACTION_DOWN
@@ -624,13 +551,6 @@ class ButtonMapperService : AccessibilityService() {
         keyCodes.forEach { recentlyInjected[it] = now }
     }
 
-    /**
-     * Better Shift (on by default), applied everywhere incl. text fields:
-     *  - Single press → its action (default: Shift), fires the instant the key is released
-     *  - Hold 500 ms  → short vibration + its action (default: Shift Lock)
-     *  - Shift held + another key → normal Shift chord (Shift+A, Shift+arrows …), nothing else fires
-     * All other press types are blocked. With Better Shift off, Shift is mapped like any other button.
-     */
     private fun handleManagedShiftKey(event: KeyEvent): Boolean {
         val keyCode = event.keyCode
         if (!SettingsManager.isBetterShiftKey(this, keyCode)) return false
@@ -642,8 +562,7 @@ class ButtonMapperService : AccessibilityService() {
 
         if (isDown) {
             val held = shiftDownKeyCode
-            if (held != null && held != keyCode) return true // the other Shift key is already held
-            //  == keyCode means its UP got lost – start fresh instead of staying stuck
+            if (held != null && held != keyCode) return true
             shiftDownKeyCode = keyCode
             shiftChordUsed = false
             shiftLongPressFired = false
@@ -658,7 +577,7 @@ class ButtonMapperService : AccessibilityService() {
             shiftLongPressRunnable = runnable
             handler.postDelayed(runnable, 500L)
         } else {
-            if (shiftDownKeyCode != keyCode) return true // UP of the ignored second Shift key
+            if (shiftDownKeyCode != keyCode) return true
             shiftDownKeyCode = null
             shiftLongPressRunnable?.let { handler.removeCallbacks(it) }
             shiftLongPressRunnable = null
@@ -669,10 +588,6 @@ class ButtonMapperService : AccessibilityService() {
         return true
     }
 
-    /**
-     * Re-sends physical keyboard keys shifted when Shift Hold / Shift Lock is active, or when the
-     * managed Shift key is physically held (we consumed its DOWN, so the system doesn't know it's held).
-     */
     private fun handleShiftedTyping(event: KeyEvent): Boolean {
         val keyCode = event.keyCode
         if (event.action == KeyEvent.ACTION_UP) {
@@ -687,26 +602,21 @@ class ButtonMapperService : AccessibilityService() {
         val chord = physicalShiftDown
         if (!chord && !isShiftHoldActive && !isShiftLockActive) return false
         if (KeyEvent.isModifierKey(keyCode) || event.isMetaPressed) return false
-        // Real modifiers held without our managed Shift: user shortcut or already shifting – leave it alone.
         if (!chord && (event.isShiftPressed || event.isCtrlPressed || event.isAltPressed)) return false
 
         val applies = when {
-            chord -> true // Shift held: every key gets Shift (letters, arrows for selection, Tab …)
+            chord -> true
             isShiftHoldActive -> KeyInput.isShiftable(keyCode)
             else -> KeyInput.isLetter(keyCode)
         }
         if (!applies) return false
 
         if (chord) {
-            // Need somewhere to deliver it: a text field, or the shell for everything else
             if (focusedEditableNode() == null && !ShellManager.isAvailable()) return false
             shiftChordUsed = true
         } else {
-            if (rootInActiveWindow?.packageName == packageName) return false // don't interfere with our own remap UI
+            if (rootInActiveWindow?.packageName == packageName) return false
             if (focusedEditableNode() == null) return false
-            // A user mapping only wins while typing if it is set to also work while the keyboard is
-            // active (same rule as handleKeyEvent). Mappings meant for "keyboard not in use" must not
-            // block Shift – otherwise this letter stays lowercase and the NEXT letter gets capitalized.
             if (SettingsManager.isButtonOverrideEnabled(this, keyCode) &&
                 SettingsManager.isIgnoreKeyboardActive(this, keyCode) &&
                 hasCustomMapping(keyCode, currentState())
@@ -1270,8 +1180,24 @@ class ButtonMapperService : AccessibilityService() {
             SettingsManager.ACTION_SIZE_FULL -> { setScreenSize("RESET"); true }
             SettingsManager.ACTION_SIZE_4_3 -> { setScreenSize("4:3"); true }
             SettingsManager.ACTION_SIZE_16_9 -> { setScreenSize("16:9"); true }
-            SettingsManager.ACTION_DENSITY_CYCLE -> {
+            SettingsManager.ACTION_DENSITY_300_400 -> {
                 toggleDensity(listOf("300", "400"), direction = 1)
+                true
+            }
+            SettingsManager.ACTION_DENSITY_300_200 -> {
+                toggleDensity(listOf("300", "200"), direction = 1)
+                true
+            }
+            SettingsManager.ACTION_DENSITY_CYCLE, SettingsManager.ACTION_DENSITY_UP -> {
+                toggleDensity(listOf("200", "300", "400"), direction = 1)
+                true
+            }
+            SettingsManager.ACTION_DENSITY_DOWN -> {
+                toggleDensity(listOf("200", "300", "400"), direction = -1)
+                true
+            }
+            SettingsManager.ACTION_DENSITY_200 -> {
+                ShellManager.runShellCommand("wm density 200")
                 true
             }
             SettingsManager.ACTION_DENSITY_300 -> {

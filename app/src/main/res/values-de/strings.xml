@@ -273,6 +273,7 @@
     <string name="aod_unknown_artist">Unbekannter Künstler</string>
     <string name="aod_charging">Lädt</string>
     <string name="aod_media_controls">Mediensteuerung anzeigen</string>
+    <string name="aod_wallpaper_background">Hintergrundbild</string>
 
     <string name="root_available">Root verfügbar – Tippen zum Erlauben</string>
     <string name="root_denied">Root verweigert – Tippen zum Wiederholen oder im Root-Manager erlauben</string>
