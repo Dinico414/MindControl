@@ -38,6 +38,7 @@ import com.xenonware.mindcontrol.ButtonState
 import com.xenonware.mindcontrol.PermissionStatus
 import com.xenonware.mindcontrol.SettingsManager
 import com.xenonware.mindcontrol.ShellManager
+import com.xenonware.mindcontrol.ui.res.DeviceGenPickerDialog
 import com.xenonware.mindcontrol.ui.theme.BlueTheme
 import com.xenonware.mindcontrol.ui.theme.GreenTheme
 import com.xenonware.mindcontrol.ui.theme.Palette
@@ -83,6 +84,13 @@ fun MindControlMainScreen(
     var gamepadPickerKey by rememberSaveable(stateSaver = PairSaver) { mutableStateOf(null) }
     var actionSelectionConfig by rememberSaveable(stateSaver = ActionConfigSaver) { mutableStateOf(null) }
     var isScreenOff by rememberSaveable { mutableStateOf(false) }
+    // The generation is what decides which hardware buttons the grid shows, so it is read on
+    // every launch and can only be changed through the picker dialog.
+    var deviceGen by rememberSaveable { mutableStateOf(SettingsManager.getDeviceGen(context)) }
+    // Shown on every launch until the user ticks "Never show again" on the picker.
+    var showGenPicker by rememberSaveable {
+        mutableStateOf(SettingsManager.shouldShowDeviceGenPrompt(context))
+    }
 
     val rootStatus by ShellManager.rootStatus.collectAsState()
     val shizukuStatus by ShellManager.shizukuStatus.collectAsState()
@@ -283,10 +291,25 @@ fun MindControlMainScreen(
                 keyboardPalette = keyboardPalette,
                 onDevicePaletteChange = onDevicePaletteChange,
                 onKeyboardPaletteChange = onKeyboardPaletteChange,
+                deviceGen = deviceGen,
                 onButtonSelected = { code, name ->
                     if (code == 111) showKeyboard = true
                     else selectedButton = code to name
                 })
         }
+    }
+
+    // Sits above the grid so it can be dismissed without leaving the screen.
+    if (showGenPicker) {
+        DeviceGenPickerDialog(
+            initialGen = deviceGen,
+            onDismissRequest = { showGenPicker = false },
+            onGenSelected = { gen, neverShowAgain ->
+                deviceGen = gen
+                SettingsManager.setDeviceGen(context, gen)
+                if (neverShowAgain) SettingsManager.setShowDeviceGenPrompt(context, false)
+                showGenPicker = false
+            }
+        )
     }
 }

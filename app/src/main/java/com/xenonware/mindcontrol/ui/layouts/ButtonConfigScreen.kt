@@ -81,13 +81,18 @@ fun ButtonConfigScreen(
 
     val overrideScreenOff = remember { SettingsManager.isOverrideScreenOffEnabled(context) }
     val isVolumeButton = keyCode == 24 || keyCode == 25
+    // Gen 2 has no Camera Button (27) and no Focus Button (134), so the rules for those two
+    // codes only apply on Gen 1.
+    val hasCameraHardware = remember { SettingsManager.getDeviceGen(context).hasCameraButton }
+    val isCameraButton = hasCameraHardware && keyCode == 27
+    val isFocusButton = hasCameraHardware && keyCode == 134
 
     val themeWrapper: @Composable (@Composable () -> Unit) -> Unit = when {
         isFromKeyboard || keyCode == 111 -> { content -> PaletteTheme(palette = keyboardPalette) { content() } }
         keyCode == 131 -> { content -> RedTheme { content() } }
         keyCode == 133 || keyCode == 132 -> { content -> YellowTheme { content() } }
         keyCode == 24 || keyCode == 25 -> { content -> GreenTheme { content() } }
-        keyCode == 27 || keyCode == 134 -> { content -> BlueTheme { content() } }
+        isCameraButton || isFocusButton -> { content -> BlueTheme { content() } }
         else -> { content -> content() }
     }
 
@@ -102,7 +107,7 @@ fun ButtonConfigScreen(
                 content = {
                     val message = when {
                         !overrideScreenOff -> stringResource(R.string.override_disabled_msg)
-                        keyCode == 27 -> stringResource(R.string.camera_limit_msg)
+                        isCameraButton -> stringResource(R.string.camera_limit_msg)
                         isVolumeButton && !shellPermission -> stringResource(R.string.volume_shell_msg)
                         !shellPermission -> stringResource(R.string.non_volume_shell_msg)
                         else -> stringResource(R.string.config_unavailable_msg)
@@ -133,8 +138,8 @@ fun ButtonConfigScreen(
             132 -> stringResource(R.string.camera_down)
             24 -> stringResource(R.string.volume_up)
             25 -> stringResource(R.string.volume_down)
-            27 -> stringResource(R.string.camera_button)
-            134 -> stringResource(R.string.focus_button)
+            27 -> if (hasCameraHardware) stringResource(R.string.camera_button) else name
+            134 -> if (hasCameraHardware) stringResource(R.string.focus_button) else name
             111 -> stringResource(R.string.keyboard)
             else -> name
         }
@@ -215,13 +220,13 @@ fun ButtonConfigScreen(
                             onClick = {
                                 if (!overrideScreenOff) {
                                     showDisabledDialog = true
-                                } else if (keyCode == 27) {
+                                } else if (isCameraButton) {
                                     showDisabledDialog = true
                                 } else if (isVolumeButton && !shellPermission) {
                                     showDisabledDialog = true
                                 } else if (!isVolumeButton && !shellPermission) {
                                     showDisabledDialog = true
-                                } else if (keyCode == 134 && !isScreenOff) {
+                                } else if (isFocusButton && !isScreenOff) {
                                     showFocusWarningDialog = true
                                 } else {
                                     onScreenOffChange(true)
@@ -229,7 +234,7 @@ fun ButtonConfigScreen(
                             },
                             border = if (!isScreenOff) BorderStroke(1.dp, MaterialTheme.colorScheme.primary) else null,
                             colors = when {
-                                !overrideScreenOff || keyCode == 27 || (isVolumeButton && !shellPermission) || (!isVolumeButton && !shellPermission) -> ButtonDefaults.buttonColors(
+                                !overrideScreenOff || isCameraButton || (isVolumeButton && !shellPermission) || (!isVolumeButton && !shellPermission) -> ButtonDefaults.buttonColors(
                                     containerColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f),
                                     contentColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
                                 )

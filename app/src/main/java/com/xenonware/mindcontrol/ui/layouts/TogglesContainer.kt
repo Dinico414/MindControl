@@ -141,6 +141,9 @@ private fun PermissionStatusCard(
 fun TogglesContainer(
     modifier: Modifier = Modifier,
     hasKeyboard: Boolean = false,
+    // Gen 2 puts the settings column on the right, so its gap toward the volume column moves
+    // from the right edge to the left edge.
+    settingsOnRight: Boolean = false,
     devicePalette: Palette,
     keyboardPalette: Palette,
     onDevicePaletteChange: (Palette) -> Unit,
@@ -233,7 +236,12 @@ fun TogglesContainer(
     Card(
         modifier = modifier
             .padding(
-                top = 4.dp, end = 4.dp, bottom = if (hasKeyboard) 4.dp else 0.dp
+                start = if (settingsOnRight) 4.dp else 0.dp,
+                top = 4.dp,
+                end = if (settingsOnRight) 0.dp else 4.dp,
+                // On Gen 1 the keyboard tile sits below this card, so there is a gap to leave.
+                // On Gen 2 the card fills its whole column, so no bottom inset is needed.
+                bottom = if (hasKeyboard && !settingsOnRight) 4.dp else 0.dp
             )
             .clip(RoundedCornerShape(16.dp)),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHighest)

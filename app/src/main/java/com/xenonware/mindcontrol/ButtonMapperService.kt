@@ -136,6 +136,23 @@ class ButtonMapperService : AccessibilityService() {
 
     private val keyboardKeyCodes = SettingsManager.keyboardKeyCodes
 
+    /**
+     * Key codes that belong to a dedicated hardware button on the current MindOne generation.
+     *
+     * Gen 1 has the Camera Button (27) and the Focus Button (134); Gen 2 has neither, so those two
+     * codes fall back to whatever else the system reports for them instead of being treated as
+     * dedicated hardware keys.
+     */
+    private fun specialHardwareKeys(): Set<Int> =
+        if (hasCameraHardware())
+            setOf(134, 27, 25, 24, 131, 132, 133, 111)
+        else
+            setOf(25, 24, 131, 132, 133, 111)
+
+    /** True when the selected generation physically has the Camera and Focus buttons. */
+    private fun hasCameraHardware(): Boolean =
+        SettingsManager.getDeviceGen(this).hasCameraButton
+
 
     private val repeatableActions = setOf(
         SettingsManager.ACTION_VOLUME_UP,
@@ -494,7 +511,9 @@ class ButtonMapperService : AccessibilityService() {
             return true
         }
 
-        val isSpecialKey = keyCode in setOf(134, 27, 25, 24, 131, 132, 133, 111)
+        // Gen 2 has no Camera Button (27) and no Focus Button (134), so on that generation they
+        // are ordinary key codes, not dedicated hardware buttons.
+        val isSpecialKey = keyCode in specialHardwareKeys()
         val isKeyboardKey = keyCode in keyboardKeyCodes || event.isFromSource(android.view.InputDevice.SOURCE_KEYBOARD)
         return !(!isSpecialKey && !isKeyboardKey) && handleKeyEvent(keyCode, isDown, fromShizuku = false)
     }
@@ -917,8 +936,9 @@ class ButtonMapperService : AccessibilityService() {
             return false
         }
 
-        // Hardcoded behavior for Camera and Focus buttons when screen is OFF/Locked
-        if (state == "OFF") {
+        // Hardcoded behavior for Camera and Focus buttons when screen is OFF/Locked. Belongs to
+        // Gen 1 hardware only: Gen 2 has no Camera Button and no Focus Button.
+        if (state == "OFF" && hasCameraHardware()) {
             if (keyCode == 27) return false
             if (keyCode == 134) return true
         }
@@ -945,53 +965,58 @@ class ButtonMapperService : AccessibilityService() {
         // focus key (134) collides with KEYCODE_F3, and the camera button (27) emits a paired focus
         // event that has to be suppressed here – otherwise it would fire the user's 134 mapping and
         // break double-tap on the camera button.
-        if (keyCode == 27) {
-            if (isDown) {
-                isShutterKeyPressed = true
-                pendingFocusDown?.let {
-                    handler.removeCallbacks(it)
-                    pendingFocusDown = null
-                }
-                longPressRunnables.remove(134)?.let { handler.removeCallbacks(it) }
-                ignoreNextFocusUp = true
-            } else {
-                isShutterKeyPressed = false
-            }
-            processKeyEvent(keyCode, isDown, state)
-            return true
-        }
-
-        if (keyCode == 134) {
-            if (isDown) {
-                if (isShutterKeyPressed) {
-                    ignoreNextFocusUp = true
-                    return true
-                }
-                if (lastKeyCode == 27 && pendingMultiClick != null) {
-                    ignoreNextFocusUp = true
-                    return true
-                }
-                ignoreNextFocusUp = false
-                val focusDownTask = Runnable {
-                    processKeyEvent(134, true, state)
-                    pendingFocusDown = null
-                }
-                pendingFocusDown = focusDownTask
-                handler.postDelayed(focusDownTask, 75L)
-            } else {
-                if (ignoreNextFocusUp) {
-                    ignoreNextFocusUp = false
+        //
+        // Gen 2 has neither button, so this whole block is Gen 1 hardware only. There, 27 and 134
+        // fall through to the ordinary keyboard-key handling instead.
+        if (hasCameraHardware()) {
+            if (keyCode == 27) {
+                if (isDown) {
+                    isShutterKeyPressed = true
+                    pendingFocusDown?.let {
+                        handler.removeCallbacks(it)
+                        pendingFocusDown = null
+                    }
                     longPressRunnables.remove(134)?.let { handler.removeCallbacks(it) }
-                    stopContinuousAction(134)
-                    return true
+                    ignoreNextFocusUp = true
+                } else {
+                    isShutterKeyPressed = false
                 }
-                pendingFocusDown?.let {
-                    handler.removeCallbacks(it)
-                    it.run()
-                }
-                processKeyEvent(134, false, state)
+                processKeyEvent(keyCode, isDown, state)
+                return true
             }
-            return true
+
+            if (keyCode == 134) {
+                if (isDown) {
+                    if (isShutterKeyPressed) {
+                        ignoreNextFocusUp = true
+                        return true
+                    }
+                    if (lastKeyCode == 27 && pendingMultiClick != null) {
+                        ignoreNextFocusUp = true
+                        return true
+                    }
+                    ignoreNextFocusUp = false
+                    val focusDownTask = Runnable {
+                        processKeyEvent(134, true, state)
+                        pendingFocusDown = null
+                    }
+                    pendingFocusDown = focusDownTask
+                    handler.postDelayed(focusDownTask, 75L)
+                } else {
+                    if (ignoreNextFocusUp) {
+                        ignoreNextFocusUp = false
+                        longPressRunnables.remove(134)?.let { handler.removeCallbacks(it) }
+                        stopContinuousAction(134)
+                        return true
+                    }
+                    pendingFocusDown?.let {
+                        handler.removeCallbacks(it)
+                        it.run()
+                    }
+                    processKeyEvent(134, false, state)
+                }
+                return true
+            }
         }
 
         // Keyboard-key handling

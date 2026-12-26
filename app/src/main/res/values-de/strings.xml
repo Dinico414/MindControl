@@ -11,6 +11,15 @@
     <string name="volume_down">Lautstärke -</string>
     <string name="camera_button">Kamerataste</string>
     <string name="focus_button">Fokustaste</string>
+
+    <!-- MindOne generation picker -->
+    <string name="device_gen_title">Welches MindOne hast du?</string>
+    <string name="device_gen_msg">Das MindOne Gen 2 hat ein anderes Tastenlayout als das Gen 1. Wähle dein Gerät, damit Tasten und Mapper zu deiner Hardware passen.</string>
+    <string name="device_gen_1_title">Gen 1 (ursprüngliches MindOne)</string>
+    <string name="device_gen_1_desc">KI-Taste, zweistufige Kamerataste, Fokustaste, Lautstärke auf der rechten Seite.</string>
+    <string name="device_gen_2_title">Gen 2 (MindOne der zweiten Generation)</string>
+    <string name="device_gen_2_desc">KI-Taste, zwei Kameratasten, Lautstärke auf der linken Seite. Keine Kamera- oder Fokustaste.</string>
+    <string name="device_gen_confirm">Bestätigen</string>
     <string name="settings">Einstellungen</string>
     <string name="version_prefix">v</string>
 

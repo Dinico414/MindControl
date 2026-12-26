@@ -515,6 +515,48 @@ object SettingsManager {
             GamepadGroup(R.string.gamepad_group_profiles, GAMEPAD_PROFILE_ACTIONS),
         )
 
+    // ── MindOne hardware generation ──────────────────────────────────────
+    //
+    // Gen 1 (original MindOne) and Gen 2 (the second-generation MindOne) expose a different set of
+    // physical buttons: Gen 2 has no Camera Button and no Focus Button, and its volume rocker sits
+    // on the left side. Nothing in the Android SDK reports which casing a device is in, so the
+    // user picks it once and the choice drives which button tiles the UI shows.
+
+    private const val KEY_DEVICE_GEN = "device_generation"
+    private const val KEY_GEN_PROMPT_NEVER_SHOW = "device_gen_prompt_never_show"
+
+    enum class DeviceGen(val number: Int) {
+        GEN1(1),
+        GEN2(2);
+
+        /** Gen 2 dropped the two-stage camera button and the half-press focus sensor. */
+        val hasCameraButton: Boolean get() = this == GEN1
+
+        companion object {
+            fun fromKey(key: String?): DeviceGen =
+                entries.firstOrNull { it.name == key } ?: GEN1
+        }
+    }
+
+    /**
+     * Which MindOne generation the user is running on. Defaults to Gen 1, so an existing install
+     * that has never been asked keeps its current behavior until the user chooses otherwise.
+     */
+    fun getDeviceGen(context: Context): DeviceGen =
+        DeviceGen.fromKey(prefs(context).getString(KEY_DEVICE_GEN, DeviceGen.GEN1.name))
+
+    fun setDeviceGen(context: Context, gen: DeviceGen) {
+        prefs(context).edit { putString(KEY_DEVICE_GEN, gen.name) }
+    }
+
+    /** True once the user ticked "Never show again" on the generation picker dialog. */
+    fun shouldShowDeviceGenPrompt(context: Context): Boolean =
+        !prefs(context).getBoolean(KEY_GEN_PROMPT_NEVER_SHOW, false)
+
+    fun setShowDeviceGenPrompt(context: Context, show: Boolean) {
+        prefs(context).edit { putBoolean(KEY_GEN_PROMPT_NEVER_SHOW, !show) }
+    }
+
     private const val KEY_DISABLE_IN_CAMERA = "disable_in_camera"
     private const val KEY_DEFAULT_WHEN_VOLUME_VISIBLE = "default_when_volume_visible"
     private const val KEY_OVERRIDE_SCREEN_OFF = "override_screen_off"

@@ -39,6 +39,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
@@ -50,6 +51,7 @@ import androidx.compose.ui.unit.dp
 import com.xenon.mylibrary.theme.QuicksandTitleVariable
 import com.xenonware.mindcontrol.ButtonState
 import com.xenonware.mindcontrol.R
+import com.xenonware.mindcontrol.SettingsManager
 import com.xenonware.mindcontrol.ui.theme.BlueTheme
 import com.xenonware.mindcontrol.ui.theme.GreenTheme
 import com.xenonware.mindcontrol.ui.theme.Palette
@@ -57,6 +59,20 @@ import com.xenonware.mindcontrol.ui.theme.PaletteTheme
 import com.xenonware.mindcontrol.ui.theme.RedTheme
 import com.xenonware.mindcontrol.ui.theme.YellowTheme
 
+/**
+ * The grid of physical buttons for the device.
+ *
+ * MindOne Gen 1 and Gen 2 expose different hardware, so the two generations get their own
+ * arrangement of the same button tiles:
+ *
+ *  - Gen 1: AI / Camera Up+Down on top, Settings left and Volume + Camera / Focus right below.
+ *  - Gen 2: same top half, but the volume rocker sits on the left and there is no Camera or
+ *    Focus button, so the bottom half is Volume (+ keyboard when one is attached) left and
+ *    Settings right.
+ *
+ * Both share [ButtonTile] / [StackedButtonTile] so the two layouts can never drift apart in
+ * styling.
+ */
 @Composable
 fun GridScreen(
     modifier: Modifier = Modifier,
@@ -65,9 +81,49 @@ fun GridScreen(
     onDevicePaletteChange: (Palette) -> Unit,
     onKeyboardPaletteChange: (Palette) -> Unit,
     onButtonSelected: (Int, String) -> Unit,
+    deviceGen: SettingsManager.DeviceGen = SettingsManager.DeviceGen.GEN1,
 ) {
     val pressedKeys by ButtonState.pressedKeys.collectAsState()
+    val hasKeyboard = rememberHasKeyboard()
 
+    when (deviceGen) {
+        SettingsManager.DeviceGen.GEN1 -> Gen1Grid(
+            modifier = modifier,
+            pressedKeys = pressedKeys,
+            hasKeyboard = hasKeyboard,
+            devicePalette = devicePalette,
+            keyboardPalette = keyboardPalette,
+            onDevicePaletteChange = onDevicePaletteChange,
+            onKeyboardPaletteChange = onKeyboardPaletteChange,
+            onButtonSelected = onButtonSelected,
+        )
+
+        SettingsManager.DeviceGen.GEN2 -> Gen2Grid(
+            modifier = modifier,
+            pressedKeys = pressedKeys,
+            hasKeyboard = hasKeyboard,
+            devicePalette = devicePalette,
+            keyboardPalette = keyboardPalette,
+            onDevicePaletteChange = onDevicePaletteChange,
+            onKeyboardPaletteChange = onKeyboardPaletteChange,
+            onButtonSelected = onButtonSelected,
+        )
+    }
+}
+
+// ── Gen 1 ────────────────────────────────────────────────────────────────
+
+@Composable
+private fun Gen1Grid(
+    modifier: Modifier,
+    pressedKeys: Set<Int>,
+    hasKeyboard: Boolean,
+    devicePalette: Palette,
+    keyboardPalette: Palette,
+    onDevicePaletteChange: (Palette) -> Unit,
+    onKeyboardPaletteChange: (Palette) -> Unit,
+    onButtonSelected: (Int, String) -> Unit,
+) {
     val aiButtonName = stringResource(R.string.ai_button)
     val cameraUpName = stringResource(R.string.camera_up)
     val cameraDownName = stringResource(R.string.camera_down)
@@ -86,53 +142,18 @@ fun GridScreen(
         ) {
             // AI Button
             RedTheme {
-                Surface(
+                ButtonTile(
+                    keyCode = 131,
+                    label = aiButtonName,
+                    pressedKeys = pressedKeys,
                     onClick = { onButtonSelected(131, aiButtonName) },
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxHeight()
                         .padding(end = 4.dp, bottom = 4.dp),
                     shape = RoundedCornerShape(16.dp),
-                    color = if (pressedKeys.contains(131)) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.primaryContainer,
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(8.dp),
-                    ) {
-                        Box(
-                            modifier = Modifier.weight(0.333f),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(
-                                painter = painterResource(id = R.drawable.stars),
-                                contentDescription = null,
-                                tint = if (pressedKeys.contains(131)) {
-                                    MaterialTheme.colorScheme.onPrimary
-                                } else {
-                                    MaterialTheme.colorScheme.onPrimaryContainer
-                                },
-                            )
-                        }
-                        Box(
-                            modifier = Modifier.weight(0.667f),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(
-                                text = stringResource(R.string.ai_button),
-                                style = MaterialTheme.typography.titleMedium,
-                                textAlign = TextAlign.Center,
-                                fontFamily = QuicksandTitleVariable,
-                                color = if (pressedKeys.contains(131)) {
-                                    MaterialTheme.colorScheme.onPrimary
-                                } else {
-                                    MaterialTheme.colorScheme.onPrimaryContainer
-                                },
-                            )
-                        }
-                    }
-                }
+                    icon = { tint -> StarsIcon(tint) },
+                )
             }
 
             // Right Top Column
@@ -143,7 +164,10 @@ fun GridScreen(
             ) {
                 YellowTheme {
                     // Camera Up
-                    Surface(
+                    ButtonTile(
+                        keyCode = 133,
+                        label = cameraUpName,
+                        pressedKeys = pressedKeys,
                         onClick = { onButtonSelected(133, cameraUpName) },
                         modifier = Modifier
                             .weight(1f)
@@ -155,40 +179,13 @@ fun GridScreen(
                             bottomStart = 4.dp,
                             bottomEnd = 4.dp
                         ),
-                        color = if (pressedKeys.contains(133)) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.primaryContainer
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .padding(8.dp)
-                        ) {
-                            Box(
-                                modifier = Modifier.weight(0.333f),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.KeyboardArrowUp,
-                                    contentDescription = null,
-                                    tint = if (pressedKeys.contains(133)) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onPrimaryContainer
-                                )
-                            }
-                            Box(
-                                modifier = Modifier.weight(0.667f),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    text = stringResource(R.string.camera_up),
-                                    style = MaterialTheme.typography.titleMedium,
-                                    textAlign = TextAlign.Center,
-                                    color = if (pressedKeys.contains(133)) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onPrimaryContainer,
-                                    fontFamily = QuicksandTitleVariable
-                                )
-                            }
-                        }
-                    }
+                        icon = { tint -> VectorIcon(Icons.Rounded.KeyboardArrowUp, tint) },
+                    )
                     // Camera Down
-                    Surface(
+                    ButtonTile(
+                        keyCode = 132,
+                        label = cameraDownName,
+                        pressedKeys = pressedKeys,
                         onClick = { onButtonSelected(132, cameraDownName) },
                         modifier = Modifier
                             .weight(1f)
@@ -200,38 +197,8 @@ fun GridScreen(
                             bottomStart = 16.dp,
                             bottomEnd = 16.dp
                         ),
-                        color = if (pressedKeys.contains(132)) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.primaryContainer
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .padding(8.dp)
-                        ) {
-                            Box(
-                                modifier = Modifier.weight(0.333f),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.KeyboardArrowDown,
-                                    contentDescription = null,
-                                    tint = if (pressedKeys.contains(132)) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onPrimaryContainer
-                                )
-                            }
-                            Box(
-                                modifier = Modifier.weight(0.667f),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    text = stringResource(R.string.camera_down),
-                                    style = MaterialTheme.typography.titleMedium,
-                                    textAlign = TextAlign.Center,
-                                    color = if (pressedKeys.contains(132)) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onPrimaryContainer,
-                                    fontFamily = QuicksandTitleVariable
-                                )
-                            }
-                        }
-                    }
+                        icon = { tint -> VectorIcon(Icons.Rounded.KeyboardArrowDown, tint) },
+                    )
                 }
             }
         }
@@ -242,8 +209,6 @@ fun GridScreen(
                 .weight(4f)
                 .fillMaxWidth()
         ) {
-            val hasKeyboard = rememberHasKeyboard()
-
             Column(
                 modifier = Modifier
                     .weight(1f)
@@ -261,48 +226,15 @@ fun GridScreen(
                 )
 
                 if (hasKeyboard) {
-                    PaletteTheme(palette = keyboardPalette) {
-                        Surface(
-                            onClick = { onButtonSelected(111, keyboardName) },
-                            modifier = Modifier
-                                .weight(1f)
-                                .fillMaxWidth()
-                                .padding(end = 4.dp, top = 4.dp),
-                            shape = RoundedCornerShape(16.dp),
-                            color = if (pressedKeys.contains(111)) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.primaryContainer
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .padding(8.dp)
-                            ) {
-                                Box(
-                                    modifier = Modifier.weight(0.333f),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Keyboard,
-                                        contentDescription = null,
-                                        // Now uses the onPrimary color from keyboardPalette
-                                        tint = if (pressedKeys.contains(111)) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onPrimaryContainer
-                                    )
-                                }
-                                Box(
-                                    modifier = Modifier.weight(0.667f),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Text(
-                                        text = stringResource(R.string.keyboard),
-                                        style = MaterialTheme.typography.titleMedium,
-                                        textAlign = TextAlign.Center,
-                                        color = if (pressedKeys.contains(111)) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onPrimaryContainer,
-                                        fontFamily = QuicksandTitleVariable
-                                    )
-                                }
-                            }
-                        }
-                    }
+                    KeyboardTile(
+                        keyboardPalette = keyboardPalette,
+                        pressedKeys = pressedKeys,
+                        onClick = { onButtonSelected(111, keyboardName) },
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                            .padding(end = 4.dp, top = 4.dp),
+                    )
                 }
             }
 
@@ -314,7 +246,10 @@ fun GridScreen(
             ) {
                 GreenTheme {
                     // Volume Up
-                    Surface(
+                    ButtonTile(
+                        keyCode = 24,
+                        label = volumeUpName,
+                        pressedKeys = pressedKeys,
                         onClick = { onButtonSelected(24, volumeUpName) },
                         modifier = Modifier
                             .weight(1f)
@@ -326,40 +261,13 @@ fun GridScreen(
                             bottomStart = 4.dp,
                             bottomEnd = 4.dp
                         ),
-                        color = if (pressedKeys.contains(24)) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.primaryContainer
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .padding(8.dp)
-                        ) {
-                            Box(
-                                modifier = Modifier.weight(0.333f),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Filled.AddCircle,
-                                    contentDescription = null,
-                                    tint = if (pressedKeys.contains(24)) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onPrimaryContainer
-                                )
-                            }
-                            Box(
-                                modifier = Modifier.weight(0.667f),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    text = stringResource(R.string.volume_up),
-                                    style = MaterialTheme.typography.titleMedium,
-                                    textAlign = TextAlign.Center,
-                                    color = if (pressedKeys.contains(24)) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onPrimaryContainer,
-                                    fontFamily = QuicksandTitleVariable
-                                )
-                            }
-                        }
-                    }
+                        icon = { tint -> VectorIcon(Icons.Filled.AddCircle, tint) },
+                    )
                     // Volume Down
-                    Surface(
+                    ButtonTile(
+                        keyCode = 25,
+                        label = volumeDownName,
+                        pressedKeys = pressedKeys,
                         onClick = { onButtonSelected(25, volumeDownName) },
                         modifier = Modifier
                             .weight(1f)
@@ -371,38 +279,8 @@ fun GridScreen(
                             bottomStart = 16.dp,
                             bottomEnd = 16.dp
                         ),
-                        color = if (pressedKeys.contains(25)) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.primaryContainer
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .padding(8.dp)
-                        ) {
-                            Box(
-                                modifier = Modifier.weight(0.333f),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Filled.RemoveCircle,
-                                    contentDescription = null,
-                                    tint = if (pressedKeys.contains(25)) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onPrimaryContainer
-                                )
-                            }
-                            Box(
-                                modifier = Modifier.weight(0.667f),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    text = stringResource(R.string.volume_down),
-                                    style = MaterialTheme.typography.titleMedium,
-                                    textAlign = TextAlign.Center,
-                                    color = if (pressedKeys.contains(25)) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onPrimaryContainer,
-                                    fontFamily = QuicksandTitleVariable
-                                )
-                            }
-                        }
-                    }
+                        icon = { tint -> VectorIcon(Icons.Filled.RemoveCircle, tint) },
+                    )
                 }
                 // Camera + Focus row
                 Row(
@@ -412,7 +290,10 @@ fun GridScreen(
                 ) {
                     BlueTheme {
                         // Camera Button
-                        Surface(
+                        StackedButtonTile(
+                            keyCode = 27,
+                            label = cameraButtonName,
+                            pressedKeys = pressedKeys,
                             onClick = { onButtonSelected(27, cameraButtonName) },
                             modifier = Modifier
                                 .weight(1f)
@@ -424,30 +305,13 @@ fun GridScreen(
                                 bottomStart = 16.dp,
                                 bottomEnd = 4.dp
                             ),
-                            color = if (pressedKeys.contains(27)) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.primaryContainer
-                        ) {
-                            Column(
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.Center,
-                                modifier = Modifier.padding(horizontal = 4.dp, vertical = 8.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.CameraAlt,
-                                    contentDescription = null,
-                                    tint = if (pressedKeys.contains(27)) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onPrimaryContainer
-                                )
-                                Spacer(modifier = Modifier.height(4.dp))
-                                AutoHyphenatedButtonText(
-                                    text = cameraButtonName,
-                                    style = MaterialTheme.typography.titleMedium.copy(
-                                        fontFamily = QuicksandTitleVariable
-                                    ),
-                                    color = if (pressedKeys.contains(27)) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onPrimaryContainer
-                                )
-                            }
-                        }
+                            icon = { tint -> VectorIcon(Icons.Rounded.CameraAlt, tint) },
+                        )
                         // Focus Button
-                        Surface(
+                        StackedButtonTile(
+                            keyCode = 134,
+                            label = focusButtonName,
+                            pressedKeys = pressedKeys,
                             onClick = { onButtonSelected(134, focusButtonName) },
                             modifier = Modifier
                                 .weight(1f)
@@ -459,33 +323,319 @@ fun GridScreen(
                                 bottomStart = 4.dp,
                                 bottomEnd = 16.dp
                             ),
-                            color = if (pressedKeys.contains(134)) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.primaryContainer
-                        ) {
-                            Column(
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.Center,
-                                modifier = Modifier.padding(horizontal = 4.dp, vertical = 8.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.FilterCenterFocus,
-                                    contentDescription = null,
-                                    tint = if (pressedKeys.contains(134)) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onPrimaryContainer
-                                )
-                                Spacer(modifier = Modifier.height(4.dp))
-                                AutoHyphenatedButtonText(
-                                    text = focusButtonName,
-                                    style = MaterialTheme.typography.titleMedium.copy(
-                                        fontFamily = QuicksandTitleVariable
-                                    ),
-                                    color = if (pressedKeys.contains(134)) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onPrimaryContainer
-                                )
-                            }
-                        }
+                            icon = { tint -> VectorIcon(Icons.Rounded.FilterCenterFocus, tint) },
+                        )
                     }
                 }
             }
         }
     }
+}
+
+// ── Gen 2 ────────────────────────────────────────────────────────────────
+
+/**
+ * Gen 2 has no Camera Button and no Focus Button, and its volume rocker moved to the left side.
+ * The top half is unchanged; the bottom half mirrors: volume (and the keyboard tile when a
+ * physical keyboard is attached) on the left, Settings on the right.
+ */
+@Composable
+private fun Gen2Grid(
+    modifier: Modifier,
+    pressedKeys: Set<Int>,
+    hasKeyboard: Boolean,
+    devicePalette: Palette,
+    keyboardPalette: Palette,
+    onDevicePaletteChange: (Palette) -> Unit,
+    onKeyboardPaletteChange: (Palette) -> Unit,
+    onButtonSelected: (Int, String) -> Unit,
+) {
+    val aiButtonName = stringResource(R.string.ai_button)
+    val cameraUpName = stringResource(R.string.camera_up)
+    val cameraDownName = stringResource(R.string.camera_down)
+    val keyboardName = stringResource(R.string.keyboard)
+    val volumeUpName = stringResource(R.string.volume_up)
+    val volumeDownName = stringResource(R.string.volume_down)
+
+    Column(modifier = modifier.fillMaxSize()) {
+        // Top Part (Weight 2f) — identical to Gen 1
+        Row(
+            modifier = Modifier
+                .weight(2f)
+                .fillMaxWidth(),
+        ) {
+            RedTheme {
+                ButtonTile(
+                    keyCode = 131,
+                    label = aiButtonName,
+                    pressedKeys = pressedKeys,
+                    onClick = { onButtonSelected(131, aiButtonName) },
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .padding(end = 4.dp, bottom = 4.dp),
+                    shape = RoundedCornerShape(16.dp),
+                    icon = { tint -> StarsIcon(tint) },
+                )
+            }
+
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+            ) {
+                YellowTheme {
+                    ButtonTile(
+                        keyCode = 133,
+                        label = cameraUpName,
+                        pressedKeys = pressedKeys,
+                        onClick = { onButtonSelected(133, cameraUpName) },
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                            .padding(start = 4.dp, bottom = 1.dp),
+                        shape = RoundedCornerShape(
+                            topStart = 16.dp,
+                            topEnd = 16.dp,
+                            bottomStart = 4.dp,
+                            bottomEnd = 4.dp
+                        ),
+                        icon = { tint -> VectorIcon(Icons.Rounded.KeyboardArrowUp, tint) },
+                    )
+                    ButtonTile(
+                        keyCode = 132,
+                        label = cameraDownName,
+                        pressedKeys = pressedKeys,
+                        onClick = { onButtonSelected(132, cameraDownName) },
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                            .padding(start = 4.dp, top = 1.dp, bottom = 4.dp),
+                        shape = RoundedCornerShape(
+                            topStart = 4.dp,
+                            topEnd = 4.dp,
+                            bottomStart = 16.dp,
+                            bottomEnd = 16.dp
+                        ),
+                        icon = { tint -> VectorIcon(Icons.Rounded.KeyboardArrowDown, tint) },
+                    )
+                }
+            }
+        }
+
+        // Bottom Part (Weight 4f) — mirrored: volume left, settings right
+        Row(
+            modifier = Modifier
+                .weight(4f)
+                .fillMaxWidth()
+        ) {
+            // Left Bottom Column: Volume +, Volume - and the keyboard tile, all one unit high.
+            // The keyboard tile only exists while a physical keyboard is connected.
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+            ) {
+                GreenTheme {
+                    ButtonTile(
+                        keyCode = 24,
+                        label = volumeUpName,
+                        pressedKeys = pressedKeys,
+                        onClick = { onButtonSelected(24, volumeUpName) },
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                            .padding(end = 4.dp, top = 4.dp, bottom = 1.dp),
+                        shape = RoundedCornerShape(
+                            topStart = 16.dp,
+                            topEnd = 16.dp,
+                            bottomStart = 4.dp,
+                            bottomEnd = 4.dp
+                        ),
+                        icon = { tint -> VectorIcon(Icons.Filled.AddCircle, tint) },
+                    )
+                    ButtonTile(
+                        keyCode = 25,
+                        label = volumeDownName,
+                        pressedKeys = pressedKeys,
+                        onClick = { onButtonSelected(25, volumeDownName) },
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                            .padding(end = 4.dp, top = 1.dp, bottom = 4.dp),
+                        shape = RoundedCornerShape(
+                            topStart = 4.dp,
+                            topEnd = 4.dp,
+                            bottomStart = 16.dp,
+                            bottomEnd = 16.dp
+                        ),
+                        icon = { tint -> VectorIcon(Icons.Filled.RemoveCircle, tint) },
+                    )
+                }
+
+                if (hasKeyboard) {
+                    KeyboardTile(
+                        keyboardPalette = keyboardPalette,
+                        pressedKeys = pressedKeys,
+                        onClick = { onButtonSelected(111, keyboardName) },
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                            .padding(end = 4.dp, top = 4.dp),
+                    )
+                }
+            }
+
+            // Right Bottom Column: Settings
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+            ) {
+                TogglesContainer(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth(),
+                    hasKeyboard = hasKeyboard,
+                    settingsOnRight = true,
+                    devicePalette = devicePalette,
+                    keyboardPalette = keyboardPalette,
+                    onDevicePaletteChange = onDevicePaletteChange,
+                    onKeyboardPaletteChange = onKeyboardPaletteChange,
+                )
+            }
+        }
+    }
+}
+
+// ── Shared tiles ─────────────────────────────────────────────────────────
+
+/** Icon + label in a row, used by every full-width button tile. */
+@Composable
+private fun ButtonTile(
+    keyCode: Int,
+    label: String,
+    pressedKeys: Set<Int>,
+    onClick: () -> Unit,
+    modifier: Modifier,
+    shape: RoundedCornerShape,
+    icon: @Composable (Color) -> Unit,
+) {
+    val pressed = pressedKeys.contains(keyCode)
+    Surface(
+        onClick = onClick,
+        modifier = modifier,
+        shape = shape,
+        color = if (pressed) MaterialTheme.colorScheme.primary
+        else MaterialTheme.colorScheme.primaryContainer,
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(8.dp),
+        ) {
+            Box(
+                modifier = Modifier.weight(0.333f),
+                contentAlignment = Alignment.Center,
+            ) {
+                icon(contentColor(pressed))
+            }
+            Box(
+                modifier = Modifier.weight(0.667f),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.titleMedium,
+                    textAlign = TextAlign.Center,
+                    fontFamily = QuicksandTitleVariable,
+                    color = contentColor(pressed),
+                )
+            }
+        }
+    }
+}
+
+/** Icon above the label, used by the narrow Camera / Focus tiles. */
+@Composable
+private fun StackedButtonTile(
+    keyCode: Int,
+    label: String,
+    pressedKeys: Set<Int>,
+    onClick: () -> Unit,
+    modifier: Modifier,
+    shape: RoundedCornerShape,
+    icon: @Composable (Color) -> Unit,
+) {
+    val pressed = pressedKeys.contains(keyCode)
+    Surface(
+        onClick = onClick,
+        modifier = modifier,
+        shape = shape,
+        color = if (pressed) MaterialTheme.colorScheme.primary
+        else MaterialTheme.colorScheme.primaryContainer,
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+            modifier = Modifier.padding(horizontal = 4.dp, vertical = 8.dp)
+        ) {
+            icon(contentColor(pressed))
+            Spacer(modifier = Modifier.height(4.dp))
+            AutoHyphenatedButtonText(
+                text = label,
+                style = MaterialTheme.typography.titleMedium.copy(
+                    fontFamily = QuicksandTitleVariable
+                ),
+                color = contentColor(pressed),
+            )
+        }
+    }
+}
+
+/** The keyboard tile, painted with the keyboard palette instead of the device palette. */
+@Composable
+private fun KeyboardTile(
+    keyboardPalette: Palette,
+    pressedKeys: Set<Int>,
+    onClick: () -> Unit,
+    modifier: Modifier,
+) {
+    PaletteTheme(palette = keyboardPalette) {
+        ButtonTile(
+            keyCode = 111,
+            label = stringResource(R.string.keyboard),
+            pressedKeys = pressedKeys,
+            onClick = onClick,
+            modifier = modifier,
+            shape = RoundedCornerShape(16.dp),
+            icon = { tint -> VectorIcon(Icons.Rounded.Keyboard, tint) },
+        )
+    }
+}
+
+@Composable
+private fun contentColor(pressed: Boolean): Color =
+    if (pressed) MaterialTheme.colorScheme.onPrimary
+    else MaterialTheme.colorScheme.onPrimaryContainer
+
+@Composable
+private fun VectorIcon(imageVector: ImageVector, tint: Color) {
+    Icon(
+        imageVector = imageVector,
+        contentDescription = null,
+        tint = tint,
+    )
+}
+
+@Composable
+private fun StarsIcon(tint: Color) {
+    Icon(
+        painter = painterResource(id = R.drawable.stars),
+        contentDescription = null,
+        tint = tint,
+    )
 }
 
 @Composable

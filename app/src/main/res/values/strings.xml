@@ -11,6 +11,15 @@
     <string name="volume_down">Volume -</string>
     <string name="camera_button">Camera Button</string>
     <string name="focus_button">Focus Button</string>
+
+    <!-- MindOne generation picker -->
+    <string name="device_gen_title">Which MindOne do you have?</string>
+    <string name="device_gen_msg">MindOne Gen 2 has a different button layout than Gen 1. Pick your device so the buttons and the mapper match your hardware.</string>
+    <string name="device_gen_1_title">Gen 1 (original MindOne)</string>
+    <string name="device_gen_1_desc">AI button, two-stage camera button, focus button, volume on the right.</string>
+    <string name="device_gen_2_title">Gen 2 (second-generation MindOne)</string>
+    <string name="device_gen_2_desc">AI button, two camera buttons, volume on the left. No camera or focus button.</string>
+    <string name="device_gen_confirm">Confirm</string>
     <string name="settings">Settings</string>
     <string name="version_prefix">v</string>
 
