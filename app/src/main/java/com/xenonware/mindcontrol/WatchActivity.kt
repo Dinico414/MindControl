@@ -322,10 +322,20 @@ class WatchActivity : ComponentActivity() {
                 animationSpec = tween(durationMillis = 500)
             )
 
+            // Two power-save stages on top of the idle state. Interacting with the AOD resets
+            // both, so the wallpaper always comes back up while the user is looking at it.
+            var isDeepDim by remember { mutableStateOf(false) }
+
             LaunchedEffect(isActive) {
                 if (isActive) {
+                    isDeepDim = false
                     delay(10000.milliseconds)
                     isActive = false
+                } else {
+                    // Second power-save stage: once the AOD has been sitting idle for a while
+                    // longer, the wallpaper darkens all the way down.
+                    delay(30000.milliseconds)
+                    isDeepDim = true
                 }
             }
 
@@ -342,6 +352,20 @@ class WatchActivity : ComponentActivity() {
                 Brush.verticalGradient(listOf(Color.Black, Color.Black))
             }
 
+            // Power-save dimming for the wallpaper. Stage 1 (idle) fades the edges to black with
+            // a vignette; stage 2 pulls the entire wallpaper down to that vignette's darkest
+            // value, i.e. solid black. Animated so the transition never snaps.
+            val vignetteProgress by animateFloatAsState(
+                targetValue = if (isActive) 0f else 1f,
+                label = "aodVignette",
+                animationSpec = tween(durationMillis = 800)
+            )
+            val deepDimProgress by animateFloatAsState(
+                targetValue = if (isDeepDim) 1f else 0f,
+                label = "aodDeepDim",
+                animationSpec = tween(durationMillis = 1200)
+            )
+
             BoxWithConstraints(
                 modifier = Modifier
                     .fillMaxSize()
@@ -351,6 +375,35 @@ class WatchActivity : ComponentActivity() {
                 val screenWidth = constraints.maxWidth.toFloat()
                 val screenHeight = constraints.maxHeight.toFloat()
                 val densityVal = LocalDensity.current.density
+
+                // Both dim layers sit over the wallpaper scrim but under the clock, so the time
+                // stays readable at every stage.
+                if (isWallpaperEnabled) {
+                    // Stage 1: vignette — transparent in the middle, black at the edges. The
+                    // radius spans the half diagonal so the gradient reaches its darkest value
+                    // exactly in the corners, whatever the screen aspect ratio is.
+                    val vignetteRadius =
+                        (kotlin.math.hypot(screenWidth.toDouble(), screenHeight.toDouble()) / 2.0).toFloat()
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(
+                                Brush.radialGradient(
+                                    colors = listOf(
+                                        Color.Transparent,
+                                        Color.Black.copy(alpha = vignetteProgress)
+                                    ),
+                                    radius = vignetteRadius
+                                )
+                            )
+                    )
+                    // Stage 2: the vignette's darkest value over the whole wallpaper.
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(Color.Black.copy(alpha = deepDimProgress))
+                    )
+                }
 
                 Box(
                     modifier = Modifier

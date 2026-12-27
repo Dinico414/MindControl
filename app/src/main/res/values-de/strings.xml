@@ -131,7 +131,7 @@
     <string name="press_double_tap_and_hold">2x Drücken &amp; Halten</string>
 
     <!-- Action Selection -->
-    <string name="select_action_title">Aktion für %1$s auswählen</string>
+    <string name="select_action_title">Aktion für %1$s</string>
     <string name="tab_actions">Aktionen</string>
     <string name="tab_apps">Apps</string>
     <string name="tab_shortcuts">Verknüpfungen</string>

@@ -4,10 +4,6 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 
-/**
- * Covers the `ACTIVITY:` action encoding: the picker writes it, [SettingsManager.parseActivityAction]
- * reads it back, and the service needs the exact component to start.
- */
 class ActivityActionTest {
 
     @Test
@@ -27,14 +23,13 @@ class ActivityActionTest {
 
     @Test
     fun nestedActivityClassSurvivesTheRoundTrip() {
-        // Kotlin/Java nested classes carry a `$`, which must not be mistaken for anything else.
         val action = SettingsManager.activityAction(
             "com.android.settings",
-            "com.android.settings.Settings\$BluetoothSettingsActivity",
+            $$"com.android.settings.Settings$BluetoothSettingsActivity",
             "Bluetooth"
         )
         assertEquals(
-            "com.android.settings.Settings\$BluetoothSettingsActivity",
+            $$"com.android.settings.Settings$BluetoothSettingsActivity",
             SettingsManager.parseActivityAction(action)?.className
         )
     }

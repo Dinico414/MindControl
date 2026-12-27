@@ -102,29 +102,11 @@ object SettingsManager {
     const val PREFIX_CUSTOM_SIZE = "CUSTOM_SIZE:"
     const val PREFIX_CUSTOM_DENSITY = "CUSTOM_DENSITY:"
 
-    /**
-     * A single `<activity>` of another app, as listed by the activity picker.
-     *
-     * [className] is always fully qualified. [label] is only carried around so the list and the
-     * button-config screen can show a name without asking the package manager again.
-     */
     data class ActivityTarget(val packageName: String, val className: String, val label: String)
 
-    /**
-     * Encodes an activity as an assignable action: `ACTIVITY:<pkg>/<class>||<label>`.
-     *
-     * Same shape the shortcut actions use: the component first, the human-readable name after a
-     * `||` separator so nothing has to be resolved at display time.
-     */
     fun activityAction(packageName: String, className: String, label: String): String =
         "$PREFIX_ACTIVITY$packageName/$className||$label"
 
-    /**
-     * Decodes an [PREFIX_ACTIVITY] action, or null when [action] is not one (or is malformed).
-     *
-     * A relative class name (`.Settings`) is expanded against the package, which keeps actions
-     * written by hand usable.
-     */
     fun parseActivityAction(action: String): ActivityTarget? {
         if (!action.startsWith(PREFIX_ACTIVITY)) return null
         val parts = action.removePrefix(PREFIX_ACTIVITY).split("||", limit = 2)
@@ -153,22 +135,12 @@ object SettingsManager {
     val ARROW_ACTIONS = setOf(ACTION_ARROW_UP, ACTION_ARROW_DOWN, ACTION_ARROW_LEFT, ACTION_ARROW_RIGHT)
 
     // ── Gamepad profiles ────────────────────────────────────────────────
-    //
-    // Switching the active controller profile is an ordinary, user-assignable action -- not a
-    // hardcoded key shortcut. The three actions below appear in the action picker like any other,
-    // so the user decides which button selects which profile. They only do anything while gamepad
-    // mode is active, so keyboard mode is never affected.
+
 
     const val ACTION_PROFILE_1 = "PROFILE_1"
     const val ACTION_PROFILE_2 = "PROFILE_2"
     const val ACTION_PROFILE_3 = "PROFILE_3"
 
-    /**
-     * Profile number (1..3) an action selects, or null when it is not a profile action.
-     *
-     * The active profile is only ever changed through this mapping, so the action storage and the
-     * binding storage stay decoupled.
-     */
     fun profileForAction(action: String): Int? = when (action) {
         ACTION_PROFILE_1 -> 1
         ACTION_PROFILE_2 -> 2
@@ -178,7 +150,6 @@ object SettingsManager {
 
     val GAMEPAD_PROFILES: IntRange = 1..3
 
-    /** Key name (understood by [KeyInput.resolveKeyCode]) for an arrow action, or null. */
     fun arrowKeyName(action: String): String? = when (action) {
         ACTION_ARROW_UP -> "Up"
         ACTION_ARROW_DOWN -> "Down"
@@ -188,27 +159,11 @@ object SettingsManager {
     }
 
     // ── Gamepad mode ─────────────────────────────────────────────────────
-    //
-    // Entirely separate from the keyboard/arrow logic above. Gamepad mode only takes effect while
-    // a user-chosen app is in the foreground, and it stores its own bindings under their own
-    // prefix, so nothing here can affect arrow-key navigation.
-
     private const val KEY_GAMEPAD_APPS = "gamepad_apps"
     private const val KEY_GAMEPAD_BINDING_PREFIX = "gamepad_binding_"
 
-    /**
-     * The pre-profile binding key, from a build that had a single gamepad layout.
-     *
-     * Kept only to read an existing setup once; new writes always go through the per-profile key.
-     */
     private const val KEY_GAMEPAD_BINDING_LEGACY_PREFIX = "gamepad_binding_"
 
-    /**
-     * Packages whose keyboard switches to the gamepad setup.
-     *
-     * The pad device is only reported as connected while one of these is in the foreground, so
-     * the phone never claims a controller exists in apps the user did not choose.
-     */
     fun getGamepadApps(context: Context): Set<String> =
         prefs(context).getStringSet(KEY_GAMEPAD_APPS, emptySet()) ?: emptySet()
 
@@ -221,12 +176,6 @@ object SettingsManager {
 
     private const val KEY_ACTIVE_GAMEPAD_PROFILE = "active_gamepad_profile"
 
-    /**
-     * The controller profile currently in use (1..3).
-     *
-     * Clamped on read, so a stored value from an older build can never point at a profile that no
-     * longer exists.
-     */
     fun getActiveGamepadProfile(context: Context): Int =
         prefs(context).getInt(KEY_ACTIVE_GAMEPAD_PROFILE, 1).coerceIn(GAMEPAD_PROFILES)
 
@@ -234,33 +183,16 @@ object SettingsManager {
         prefs(context).edit { putInt(KEY_ACTIVE_GAMEPAD_PROFILE, profile.coerceIn(GAMEPAD_PROFILES)) }
     }
 
-    /**
-     * A controller action assignable to one keyboard key.
-     *
-     * A button carries a real [android.view.KeyEvent] key code. A stick direction carries axis
-     * values instead, because a stick reports a position rather than pressing a button.
-     */
     data class GamepadAction(
         val label: String,
         val keyCode: Int = 0,
         val stick: StickDirection? = null,
-        // Set for a profile-switch binding: pressing the key activates this controller profile
-        // instead of sending any controller input. Null for every ordinary controller action.
         val profile: Int? = null,
-        // Optional drawable for the action. Drawn on the assigned keyboard key and next to the
-        // row in the picker, so a bound key shows the same glyph as the control it maps to.
         @androidx.annotation.DrawableRes val iconRes: Int? = null
     )
 
-    /**
-     * One stick direction. Each axis is -1, 0 or 1; [isLeft] picks which stick it belongs to.
-     */
     data class StickDirection(val isLeft: Boolean, val x: Int, val y: Int)
 
-    /**
-     * The three profile-switch bindings, shown in the gamepad picker next to the controller
-     * actions so the user can assign "switch to profile N" to any key.
-     */
     val GAMEPAD_PROFILE_ACTIONS: List<GamepadAction> = buildList {
         GAMEPAD_PROFILES.forEach { n ->
             add(
@@ -273,7 +205,6 @@ object SettingsManager {
         }
     }
 
-    /** Numbered counter drawable for a controller profile (1..3). */
     @androidx.annotation.DrawableRes
     fun profileIconRes(profile: Int): Int = when (profile) {
         2 -> R.drawable.counter_2_24px
@@ -335,44 +266,16 @@ object SettingsManager {
         GamepadAction("Menu", android.view.KeyEvent.KEYCODE_BUTTON_MODE, iconRes = R.drawable.home_24px),
         GamepadAction("Select", android.view.KeyEvent.KEYCODE_BUTTON_SELECT, iconRes = R.drawable.select_24px),
     )
-
-    /**
-     * Stick bindings live above every real key code so both kinds can share one stored int.
-     */
+    
     private const val STICK_BINDING_BASE = 1_000_000
 
-    /**
-     * Profile-switch bindings live above the stick range, so one int still carries all three
-     * kinds of binding (controller button, stick direction, profile switch).
-     */
     private const val PROFILE_BINDING_BASE = 2_000_000
 
-    /**
-     * "None", stored explicitly so it can override a preset.
-     *
-     * Without a stored value the presets below are applied, so simply removing the entry would
-     * make "None" impossible to keep: the next read would put the preset back. This sentinel
-     * occupies its own range above every real binding and decodes to null (no action).
-     */
     private const val NONE_BINDING = 3_000_000
 
-    /**
-     * The binding assigned to [keyCode], or null when nothing is assigned.
-     *
-     * Decoding never depends on the action still being present in the picker's list. A binding is
-     * reconstructed from the stored value itself, so an entry that was later renamed or removed
-     * from the UI still resolves and keeps working. Relying on a list lookup here previously made
-     * every binding silently stop working as soon as the list changed.
-     */
     fun getGamepadBinding(context: Context, profile: Int, keyCode: Int): GamepadAction? {
         val stored = prefs(context).getInt(bindingKey(profile, keyCode), -1)
         if (stored == -1) {
-            // Nothing stored for this profile+key, so the presets apply.
-            //
-            // The profile switcher (c/v/b) is preset in *every* profile, so the user can always
-            // move between 1 and 2 and 3 no matter which one is active. Profile 1 additionally
-            // ships the full controller layout; an older build's single-binding value is honoured
-            // as a profile-1 fallback so an existing setup is never lost.
             if (profile == 1) {
                 legacyGamepadBinding(context, keyCode)?.let { return it }
             }
@@ -380,7 +283,6 @@ object SettingsManager {
             return GAMEPAD_PROFILE_SWITCH_PRESET[keyCode]
         }
 
-        // An explicitly stored "None": the key is unbound and no preset may re-apply.
         if (stored == NONE_BINDING) return null
 
         if (stored >= PROFILE_BINDING_BASE) {
@@ -392,26 +294,16 @@ object SettingsManager {
             return GAMEPAD_STICK_ACTIONS.getOrNull(index)
         }
 
-        // A button: the stored int *is* the Android key code, so rebuild the action from it
-        // rather than looking it up in the (mutable) picker list.
         return GamepadAction(labelForKeyCode(stored), stored, iconRes = iconForKeyCode(stored))
     }
 
-    /** Display label for a controller key code, falling back to the raw number. */
     fun labelForKeyCode(androidKeyCode: Int): String =
         GAMEPAD_BUTTON_ACTIONS.firstOrNull { it.keyCode == androidKeyCode }?.label
-            ?: "0x" + androidKeyCode.toString(16)
+            ?: ("0x" + androidKeyCode.toString(16))
 
-    /** Drawable for a controller key code, or null when the code has no icon. */
     private fun iconForKeyCode(androidKeyCode: Int): Int? =
         GAMEPAD_BUTTON_ACTIONS.firstOrNull { it.keyCode == androidKeyCode }?.iconRes
 
-    /**
-     * The pre-profile binding for a key, from a build that had only one gamepad layout.
-     *
-     * Read-only: it is never written back, so nothing here can resurrect an old value once the
-     * user assigns a real binding for the profile.
-     */
     private fun legacyGamepadBinding(context: Context, keyCode: Int): GamepadAction? {
         val stored = prefs(context).getInt(KEY_GAMEPAD_BINDING_LEGACY_PREFIX + keyCode, -1)
         if (stored == -1) return null
@@ -423,7 +315,6 @@ object SettingsManager {
 
     fun setGamepadBinding(context: Context, profile: Int, keyCode: Int, action: GamepadAction?) {
         val stored = when {
-            // "None" is written explicitly (not removed), so it overrides any preset on read.
             action == null -> NONE_BINDING
             action.profile != null -> {
                 val index = GAMEPAD_PROFILE_ACTIONS.indexOf(action)
@@ -440,17 +331,9 @@ object SettingsManager {
         }
     }
 
-    /** Storage key for one profile's binding of one keyboard key. */
     private fun bindingKey(profile: Int, keyCode: Int): String =
         KEY_GAMEPAD_BINDING_PREFIX + profile.coerceIn(GAMEPAD_PROFILES) + "_" + keyCode
 
-    /**
-     * Profile 1's shipped default layout.
-     *
-     * Resolved by action *label* against the picker's own lists, so the preset never stores raw
-     * magic numbers and keeps working if a code ever changes. Only profile 1 ships this full
-     * controller layout; profiles 2 and 3 are empty apart from the shared switcher below.
-     */
     val GAMEPAD_PROFILE_1_PRESET: Map<Int, GamepadAction> by lazy {
         val byLabel = (GAMEPAD_BUTTON_ACTIONS + GAMEPAD_STICK_ACTIONS).associateBy { it.label }
 
@@ -483,16 +366,9 @@ object SettingsManager {
             55 to "Select",     // ,
             62 to "Menu",       // Space
             56 to "Start",      // .
-        ).mapValues { (_, label) -> byLabel.getValue(label) }
+        ).mapValues { [_, label] -> byLabel.getValue(label) }
     }
 
-    /**
-     * The manual profile switcher, preset in every profile.
-     *
-     * `c` -> Profile 1, `v` -> Profile 2, `b` -> Profile 3, on the home row of every profile, so
-     * the user can always move between profiles no matter which one is active. These are ordinary,
-     * changeable bindings, not a hardcoded shortcut.
-     */
     val GAMEPAD_PROFILE_SWITCH_PRESET: Map<Int, GamepadAction> by lazy {
         val profileSwitch = GAMEPAD_PROFILE_ACTIONS.associateBy { it.profile }
         mapOf(
@@ -502,12 +378,6 @@ object SettingsManager {
         )
     }
 
-    /**
-     * The picker's sections, in display order.
-     *
-     * Grouped the way a controller is laid out, so related controls sit together. [titleRes] is a
-     * string resource id resolved by the UI.
-     */
     data class GamepadGroup(val titleRes: Int, val actions: List<GamepadAction>)
 
     val GAMEPAD_GROUPS: List<GamepadGroup>
@@ -524,15 +394,12 @@ object SettingsManager {
                 GamepadAction("D-Left", android.view.KeyEvent.KEYCODE_DPAD_LEFT, iconRes = R.drawable.gamepad_left_24px),
                 GamepadAction("D-Right", android.view.KeyEvent.KEYCODE_DPAD_RIGHT, iconRes = R.drawable.gamepad_right_24px),
             )),
-            // Triggers are analog axes on the Xbox layout rather than buttons, so they do not
-            // work yet. They are kept in the list, clearly marked, rather than hidden.
             GamepadGroup(R.string.gamepad_group_bumpers, listOf(
                 GamepadAction("L-Bumper", android.view.KeyEvent.KEYCODE_BUTTON_L1, iconRes = R.drawable.game_bumper_left_24px),
                 GamepadAction("R-Bumper", android.view.KeyEvent.KEYCODE_BUTTON_R1, iconRes = R.drawable.game_bumper_right_24px),
                 GamepadAction("L-Trigger", android.view.KeyEvent.KEYCODE_BUTTON_L2, iconRes = R.drawable.game_trigger_left_24px),
                 GamepadAction("R-Trigger", android.view.KeyEvent.KEYCODE_BUTTON_R2, iconRes = R.drawable.game_trigger_right_24px),
             )),
-            // Each stick group holds its press (L3 / R3) followed by that stick's directions.
             GamepadGroup(R.string.gamepad_group_stick_left, buildList {
                 add(GamepadAction("L3", android.view.KeyEvent.KEYCODE_BUTTON_THUMBL, iconRes = R.drawable.game_stick_l3_24px))
                 addAll(GAMEPAD_STICK_ACTIONS.filter { it.stick?.isLeft == true })
@@ -546,26 +413,19 @@ object SettingsManager {
                 GamepadAction("Menu", android.view.KeyEvent.KEYCODE_BUTTON_MODE, iconRes = R.drawable.home_24px),
                 GamepadAction("Select", android.view.KeyEvent.KEYCODE_BUTTON_SELECT, iconRes = R.drawable.select_24px),
             )),
-            // Profile switches are ordinary assignable rows like any controller action, so a key
-            // can be set to change the active profile instead of sending controller input.
             GamepadGroup(R.string.gamepad_group_profiles, GAMEPAD_PROFILE_ACTIONS),
         )
 
     // ── MindOne hardware generation ──────────────────────────────────────
-    //
-    // Gen 1 (original MindOne) and Gen 2 (the second-generation MindOne) expose a different set of
-    // physical buttons: Gen 2 has no Camera Button and no Focus Button, and its volume rocker sits
-    // on the left side. Nothing in the Android SDK reports which casing a device is in, so the
-    // user picks it once and the choice drives which button tiles the UI shows.
+
 
     private const val KEY_DEVICE_GEN = "device_generation"
     private const val KEY_GEN_PROMPT_NEVER_SHOW = "device_gen_prompt_never_show"
 
-    enum class DeviceGen(val number: Int) {
+    enum class DeviceGen(@Suppress("unused") val number: Int) {
         GEN1(1),
         GEN2(2);
 
-        /** Gen 2 dropped the two-stage camera button and the half-press focus sensor. */
         val hasCameraButton: Boolean get() = this == GEN1
 
         companion object {
@@ -574,10 +434,6 @@ object SettingsManager {
         }
     }
 
-    /**
-     * Which MindOne generation the user is running on. Defaults to Gen 1, so an existing install
-     * that has never been asked keeps its current behavior until the user chooses otherwise.
-     */
     fun getDeviceGen(context: Context): DeviceGen =
         DeviceGen.fromKey(prefs(context).getString(KEY_DEVICE_GEN, DeviceGen.GEN1.name))
 
@@ -585,7 +441,6 @@ object SettingsManager {
         prefs(context).edit { putString(KEY_DEVICE_GEN, gen.name) }
     }
 
-    /** True once the user ticked "Never show again" on the generation picker dialog. */
     fun shouldShowDeviceGenPrompt(context: Context): Boolean =
         !prefs(context).getBoolean(KEY_GEN_PROMPT_NEVER_SHOW, false)
 
@@ -660,17 +515,12 @@ object SettingsManager {
     @Volatile
     private var cachedPrefs: SharedPreferences? = null
 
-    /**
-     * Cached after the first successful migration. Previously every getAction() call re-ran
-     * moveSharedPreferencesFrom() (file I/O), several times per key press.
-     */
     private fun prefs(context: Context): SharedPreferences {
         cachedPrefs?.let { return it }
         synchronized(this) {
             cachedPrefs?.let { return it }
             val appContext = context.applicationContext ?: context
             val deviceProtectedContext = appContext.createDeviceProtectedStorageContext()
-            // Returns true when moved or when there was nothing to move; false e.g. before first unlock.
             val migrated = deviceProtectedContext.moveSharedPreferencesFrom(appContext, PREFS_NAME)
             val prefs = deviceProtectedContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             if (migrated) cachedPrefs = prefs
@@ -684,7 +534,6 @@ object SettingsManager {
     fun isShiftKey(keyCode: Int): Boolean =
         keyCode == android.view.KeyEvent.KEYCODE_SHIFT_LEFT || keyCode == android.view.KeyEvent.KEYCODE_SHIFT_RIGHT
 
-    /** On by default: Shift keys only have Single press + Hold, react instantly, and always override the keyboard. */
     fun isBetterShiftEnabled(context: Context): Boolean =
         prefs(context).getBoolean(KEY_BETTER_SHIFT, true)
 
@@ -695,45 +544,24 @@ object SettingsManager {
     fun isBetterShiftKey(context: Context, keyCode: Int): Boolean =
         isShiftKey(keyCode) && isBetterShiftEnabled(context)
 
-    /** For the button screen: the "override while keyboard is active" switch is forced on and disabled. */
     fun isKeyboardOverrideLocked(context: Context, keyCode: Int): Boolean = isBetterShiftKey(context, keyCode)
 
     // ── Virtual gamepad D-pad ─────────────────────────────────────────────
     private const val KEY_VIRTUAL_DPAD = "virtual_dpad"
 
-    /**
-     * On by default. Arrow actions are sent through a virtual gamepad so Android's Focus Navigation
-     * Engine moves focus, the way a physical Xbox controller does, instead of handing the key to the
-     * app and letting it ignore it.
-     *
-     * Only takes effect when the helper and /dev/uinput are actually usable, so enabling it is
-     * always safe: the service silently falls back to key injection when it cannot create a device.
-     */
     fun isVirtualDpadEnabled(context: Context): Boolean =
         prefs(context).getBoolean(KEY_VIRTUAL_DPAD, true)
-
-    fun setVirtualDpadEnabled(context: Context, enabled: Boolean) {
-        prefs(context).edit { putBoolean(KEY_VIRTUAL_DPAD, enabled) }
-    }
 
     // ── Zero-latency remapping ────────────────────────────────────────────
     private const val KEY_ZERO_LATENCY_PREFIX = "zero_latency_"
 
-    /** The comma key is preconfigured: zero-latency on, override on, single press = "default" (types ","), hold = emoji. */
     private const val COMMA_KEY = android.view.KeyEvent.KEYCODE_COMMA
 
-    /** Press types that can still be detected while zero-latency is on (no multi-press wait). */
     val ZERO_LATENCY_PRESS_TYPES = listOf("SINGLE_PRESS", "HOLD")
 
-    /** Shift uses Better Shift instead; Camera Up/Down (132/133) already fire instantly. */
     fun supportsZeroLatency(keyCode: Int): Boolean =
         !isShiftKey(keyCode) && keyCode != 132 && keyCode != 133
 
-    /**
-     * Off by default, except for the comma key (on by default). When on, Single press fires the
-     * moment the key is released, without waiting for further presses. Actions stay user-configurable;
-     * stored multi-press actions are kept and come back when this is turned off again.
-     */
     fun isZeroLatencyEnabled(context: Context, keyCode: Int): Boolean =
         supportsZeroLatency(keyCode) &&
                 prefs(context).getBoolean("$KEY_ZERO_LATENCY_PREFIX$keyCode", keyCode == COMMA_KEY)
@@ -742,10 +570,6 @@ object SettingsManager {
         prefs(context).edit { putBoolean("$KEY_ZERO_LATENCY_PREFIX$keyCode", enabled) }
     }
 
-    /**
-     * The action that actually runs. Better Shift keys are fixed: Single press = Shift, Hold = Shift Lock,
-     * every other press type is blocked. Anything stored for Shift only applies when Better Shift is off.
-     */
     fun getEffectiveAction(context: Context, keyCode: Int, state: String, type: String): String {
         if (!isBetterShiftKey(context, keyCode)) return getAction(context, keyCode, state, type)
         return when (type) {
@@ -776,10 +600,6 @@ object SettingsManager {
         return def
     }
 
-    /**
-     * Per-key fallback actions used when nothing is stored yet. The comma key is preconfigured so
-     * that Single press types the comma normally (DEFAULT) and Hold opens the emoji keyboard.
-     */
     private fun defaultAction(keyCode: Int, type: String): String =
         if (keyCode == COMMA_KEY && type == "HOLD") ACTION_OPEN_EMOJI_KEYBOARD else ACTION_DEFAULT
 
@@ -841,7 +661,7 @@ object SettingsManager {
             Palette.Blue to "MainActivityAliasBlue",
         )
 
-        palettes.forEach { (p, aliasSuffix) ->
+        palettes.forEach { [p, aliasSuffix] ->
             val state = if (p == palette) {
                 PackageManager.COMPONENT_ENABLED_STATE_ENABLED
             } else {
@@ -849,8 +669,6 @@ object SettingsManager {
             }
 
             try {
-                // Da wir im Manifest ${applicationId}. Alias nutzen,
-                // bauen wir den Namen hier exakt so zusammen.
                 val aliasClass = "$packageName.$aliasSuffix"
                 packageManager.setComponentEnabledSetting(
                     ComponentName(packageName, aliasClass),
@@ -1012,11 +830,6 @@ object SettingsManager {
         prefs(context).edit { putBoolean(KEY_AOD_LOCK_ENABLED, enabled) }
     }
 
-    /**
-     * Whether the AOD shows the current device wallpaper, heavily darkened, behind the clock instead
-     * of a plain black background. While media is playing and media controls are enabled, the album
-     * art takes over as the background instead.
-     */
     fun isAodWallpaperEnabled(context: Context): Boolean =
         prefs(context).getBoolean(KEY_AOD_WALLPAPER_ENABLED, false)
 

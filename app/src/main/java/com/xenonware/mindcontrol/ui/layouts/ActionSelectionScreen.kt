@@ -102,7 +102,6 @@ val ActionConfigSaver = listSaver<ActionConfig?, Any>(
     restore = { if (it.isEmpty()) null else ActionConfig(it[0] as Int, it[1] as String, it[2] as String) }
 )
 
-/** Actions that repeat while the button is held – shown with a "»" marker in the lists. */
 private val CONTINUOUS_ACTIONS = setOf(
     SettingsManager.ACTION_VOLUME_UP,
     SettingsManager.ACTION_VOLUME_DOWN,
@@ -364,33 +363,6 @@ fun AppsTab(
                 modifier = Modifier.fillMaxWidth()
             ) {
                 ListItem(
-                    headlineContent = {
-                        Text(
-                            app.name,
-                            color = if (isScreenOff)
-                                MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
-                            else MaterialTheme.colorScheme.onSurface
-                        )
-                    },
-                    supportingContent = {
-                        Text(
-                            app.packageName,
-                            color = if (isScreenOff)
-                                MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.38f)
-                            else MaterialTheme.colorScheme.onSurfaceVariant,
-                            style = MaterialTheme.typography.bodySmall
-                        )
-                    },
-                    leadingContent = {
-                        val bitmap = remember(app.packageName) { app.icon.toBitmap().asImageBitmap() }
-                        Image(
-                            bitmap,
-                            contentDescription = null,
-                            modifier = Modifier
-                                .size(40.dp)
-                                .then(if (isScreenOff) Modifier.alpha(0.38f) else Modifier)
-                        )
-                    },
                     modifier = Modifier
                         .clickable(enabled = !isScreenOff) {
                             SettingsManager.setAction(
@@ -403,7 +375,34 @@ fun AppsTab(
                             onActionSelected(app.name)
                         }
                         .padding(vertical = 4.dp),
-                    colors = ListItemDefaults.colors(containerColor = Color.Transparent)
+                    leadingContent = {
+                        val bitmap = remember(app.packageName) { app.icon.toBitmap().asImageBitmap() }
+                        Image(
+                            bitmap,
+                            contentDescription = null,
+                            modifier = Modifier
+                                .size(40.dp)
+                                .then(if (isScreenOff) Modifier.alpha(0.38f) else Modifier)
+                        )
+                    },
+                    supportingContent = {
+                        Text(
+                            app.packageName,
+                            color = if (isScreenOff)
+                                MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.38f)
+                            else MaterialTheme.colorScheme.onSurfaceVariant,
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    },
+                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                    content = {
+                        Text(
+                            app.name,
+                            color = if (isScreenOff)
+                                MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
+                            else MaterialTheme.colorScheme.onSurface
+                        )
+                    },
                 )
             }
         }
@@ -533,27 +532,6 @@ fun ShortcutsTab(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     ListItem(
-                        headlineContent = {
-                            Text(
-                                item.name,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                        },
-                        supportingContent = {
-                            Text(
-                                item.packageName,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                style = MaterialTheme.typography.bodySmall
-                            )
-                        },
-                        leadingContent = {
-                            val bitmap = remember(item.packageName + item.className) { item.icon.toBitmap().asImageBitmap() }
-                            Image(
-                                bitmap,
-                                contentDescription = null,
-                                modifier = Modifier.size(40.dp)
-                            )
-                        },
                         modifier = Modifier
                             .clickable {
                                 val intent = Intent(Intent.ACTION_CREATE_SHORTCUT).apply {
@@ -567,7 +545,28 @@ fun ShortcutsTab(
                                 }
                             }
                             .padding(vertical = 4.dp),
-                        colors = ListItemDefaults.colors(containerColor = Color.Transparent)
+                        leadingContent = {
+                            val bitmap = remember(item.packageName + item.className) { item.icon.toBitmap().asImageBitmap() }
+                            Image(
+                                bitmap,
+                                contentDescription = null,
+                                modifier = Modifier.size(40.dp)
+                            )
+                        },
+                        supportingContent = {
+                            Text(
+                                item.packageName,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                        },
+                        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                        content = {
+                            Text(
+                                item.name,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                        },
                     )
                 }
             }
@@ -584,7 +583,6 @@ data class ActivityItem(
     val exported: Boolean
 )
 
-/** One app's activities, as shown under a collapsible header in the picker. */
 data class ActivityPackageGroup(
     val packageName: String,
     val appLabel: String,
@@ -592,21 +590,6 @@ data class ActivityPackageGroup(
     val activities: List<ActivityItem>
 )
 
-/**
- * Lists every `[activity]` of every installed app, the way dedicated activity launchers do.
- *
- * Applications expose far more entry points than the single launcher intent the Apps tab can see:
- * settings sub-screens, share targets, playback screens and internal tools all have their own
- * activity. Enumerating them needs package visibility (see `QUERY_ALL_PACKAGES` in the manifest),
- * which this app already relies on for its privileged tooling.
- *
- * The list is grouped by package: an app can own dozens of activities, and a flat list of
- * thousands of rows is impossible to scan. Groups start collapsed and open on a tap, or all at
- * once as soon as a search is entered.
- *
- * Non-exported activities are listed too, but flagged: the system blocks them for ordinary apps,
- * so they are only selectable while root is granted (the service then starts them through `am`).
- */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun ActivitiesTab(
@@ -622,16 +605,10 @@ fun ActivitiesTab(
     val activityItems = remember { mutableStateListOf<ActivityItem>() }
     var loaded by remember { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
-    // The packages the user opened by hand. A search opens every group without touching this, so
-    // clearing the query returns to exactly the groups the user had open before.
     var expandedByUser by remember { mutableStateOf(setOf<String>()) }
 
     LaunchedEffect(Unit) {
         scope.launch(Dispatchers.IO) {
-            // Out-of-band icons are decoded straight to a bitmap: there can be thousands of
-            // activities, and decoding on the main thread per row would drop frames while
-            // scrolling. Bitmaps are also cached per package, since most activities of one app
-            // share its icon.
             val iconCache = mutableMapOf<String, ImageBitmap?>()
             fun cachedIcon(key: String, loader: () -> Drawable?): ImageBitmap? =
                 iconCache.getOrPut(key) {
@@ -643,8 +620,6 @@ fun ActivitiesTab(
                     PackageManager.PackageInfoFlags.of(PackageManager.GET_ACTIVITIES.toLong())
                 )
                     .flatMap { pkgInfo ->
-                        // Packages without activities are common (services, providers) and are
-                        // skipped before their icon is decoded.
                         val activities = pkgInfo.activities
                         if (activities.isNullOrEmpty()) return@flatMap emptyList()
 
@@ -657,8 +632,6 @@ fun ActivitiesTab(
                         }
 
                         activities.map { activityInfo ->
-                            // The app icon is the common case. Only a per-activity icon that
-                            // actually differs gets resolved separately.
                             val declaresOwnIcon =
                                 activityInfo.icon != 0 && activityInfo.icon != appIconRes
                             val icon = if (declaresOwnIcon) {
@@ -692,8 +665,6 @@ fun ActivitiesTab(
 
     val searching = query.isNotBlank()
 
-    // Filtered once per query and per load, then folded into one group per package. The group
-    // keeps the app's icon so the header can show it without decoding anything again.
     val groups = remember(activityItems.size, loaded, query) {
         val needle = query.trim().lowercase()
         activityItems
@@ -705,7 +676,7 @@ fun ActivitiesTab(
                     it.appLabel.lowercase().contains(needle)
             }
             .groupBy { it.packageName }
-            .map { (pkg, entries) ->
+            .map { [pkg, entries] ->
                 ActivityPackageGroup(
                     packageName = pkg,
                     appLabel = entries.first().appLabel,
@@ -722,16 +693,12 @@ fun ActivitiesTab(
             onValueChange = { query = it },
             singleLine = true,
             placeholder = { Text(stringResource(R.string.search_activities_hint)) },
-            // Same 16 dp gap below the tab selector as the other tabs get through their
-            // list content padding.
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(start = 16.dp, end = 16.dp, top = 16.dp)
         )
 
         if (!loaded) {
-            // Out-of-band enumeration touches the package manager for every installed app and
-            // decodes every icon, so there is always a visible beat before the list appears.
             Box(
                 modifier = Modifier.fillMaxSize(),
                 contentAlignment = Alignment.Center
@@ -760,10 +727,13 @@ fun ActivitiesTab(
         }
 
         LazyColumn(
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier
+                .fillMaxSize()
+                // A second fade at the list's own top edge, right under the search field: the
+                // pager's fade sits above the field, so rows scrolling out of view past the
+                // search bar would otherwise be cut off hard.
+                .topFadingEdge(16.dp),
             contentPadding = contentPadding,
-            // Tiles inside one package stay tight; the gap between packages uses the same outer
-            // group spacing the settings screens from Xenon-Commons use.
             verticalArrangement = Arrangement.spacedBy(2.dp)
         ) {
             if (isScreenOff) {
@@ -778,18 +748,13 @@ fun ActivitiesTab(
             }
 
             groups.forEachIndexed { groupIndex, group ->
-                // A search opens every group so matches are never hidden behind a collapsed header.
                 val expanded = searching || group.packageName in expandedByUser
 
                 item(key = "group:${group.packageName}") {
                     ActivityGroupHeader(
                         group = group,
                         expanded = expanded,
-                        // Every package group after the first is pushed down by the settings-style
-                        // outer group spacing, so groups read as separate blocks.
                         topSpacing = if (groupIndex == 0) 0.dp else LargestSpacing,
-                        // While searching the headers are informational: the groups are already
-                        // open, so there is nothing to toggle.
                         onClick = if (searching) {
                             null
                         } else {
@@ -823,7 +788,6 @@ fun ActivitiesTab(
     }
 }
 
-/** Collapsible header for one package, showing its icon, name and activity count. */
 @Composable
 private fun ActivityGroupHeader(
     group: ActivityPackageGroup,
@@ -839,23 +803,9 @@ private fun ActivityGroupHeader(
             .padding(top = topSpacing)
     ) {
         ListItem(
-            headlineContent = {
-                Text(
-                    group.appLabel,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            },
-            supportingContent = {
-                Text(
-                    text = group.packageName,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
-                    style = MaterialTheme.typography.bodySmall,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            },
+            modifier = Modifier
+                .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+                .padding(vertical = 4.dp),
             leadingContent = {
                 val bitmap = group.icon
                 if (bitmap != null) {
@@ -883,8 +833,6 @@ private fun ActivityGroupHeader(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         style = MaterialTheme.typography.labelMedium
                     )
-                    // No chevron while searching: the groups are forced open and cannot be
-                    // collapsed, so an expand/collapse affordance would be a lie.
                     if (onClick != null) {
                         Spacer(modifier = Modifier.width(8.dp))
                         Icon(
@@ -900,15 +848,28 @@ private fun ActivityGroupHeader(
                     }
                 }
             },
-            modifier = Modifier
-                .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
-                .padding(vertical = 4.dp),
-            colors = ListItemDefaults.colors(containerColor = Color.Transparent)
+            supportingContent = {
+                Text(
+                    text = group.packageName,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+                    style = MaterialTheme.typography.bodySmall,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            },
+            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+            content = {
+                Text(
+                    group.appLabel,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            },
         )
     }
 }
 
-/** One activity under an expanded package group. */
 @Composable
 private fun ActivityRow(
     item: ActivityItem,
@@ -930,31 +891,18 @@ private fun ActivityRow(
         modifier = Modifier.fillMaxWidth()
     ) {
         ListItem(
-            headlineContent = {
-                Text(
-                    item.label,
-                    color = if (disabled)
-                        MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
-                    else MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            },
-            supportingContent = {
-                Text(
-                    text = if (requiresRoot) {
-                        "${item.className} · ${stringResource(R.string.requires_root)}"
-                    } else {
-                        item.className
-                    },
-                    color = if (disabled)
-                        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.38f)
-                    else MaterialTheme.colorScheme.onSurfaceVariant,
-                    style = MaterialTheme.typography.bodySmall,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            },
+            modifier = Modifier
+                .clickable(enabled = !disabled) {
+                    SettingsManager.setAction(
+                        context,
+                        config.keyCode,
+                        config.state,
+                        config.type,
+                        action
+                    )
+                    onActionSelected(item.label)
+                }
+                .padding(vertical = 4.dp),
             leadingContent = {
                 val bitmap = item.icon
                 if (bitmap != null) {
@@ -975,19 +923,32 @@ private fun ActivityRow(
                     )
                 }
             },
-            modifier = Modifier
-                .clickable(enabled = !disabled) {
-                    SettingsManager.setAction(
-                        context,
-                        config.keyCode,
-                        config.state,
-                        config.type,
-                        action
-                    )
-                    onActionSelected(item.label)
-                }
-                .padding(vertical = 4.dp),
-            colors = ListItemDefaults.colors(containerColor = Color.Transparent)
+            supportingContent = {
+                Text(
+                    text = if (requiresRoot) {
+                        "${item.className} · ${stringResource(R.string.requires_root)}"
+                    } else {
+                        item.className
+                    },
+                    color = if (disabled)
+                        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.38f)
+                    else MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodySmall,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            },
+            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+            content = {
+                Text(
+                    item.label,
+                    color = if (disabled)
+                        MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
+                    else MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            },
         )
     }
 }
@@ -1243,32 +1204,6 @@ fun DisplayTab(
                 modifier = Modifier.fillMaxWidth()
             ) {
                 ListItem(
-                    headlineContent = {
-                        Text(
-                            displayName,
-                            color = if (disabled)
-                                MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
-                            else MaterialTheme.colorScheme.onSurface
-                        )
-                    },
-                    supportingContent = disabledReasonRes?.let { resId ->
-                        {
-                            Text(
-                                stringResource(resId),
-                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
-                                style = MaterialTheme.typography.bodySmall
-                            )
-                        }
-                    },
-                    leadingContent = {
-                        ActionIcon(
-                            action = action,
-                            modifier = Modifier.size(24.dp),
-                            tint = if (disabled)
-                                MaterialTheme.colorScheme.primary.copy(alpha = 0.38f)
-                            else MaterialTheme.colorScheme.primary
-                        )
-                    },
                     modifier = Modifier
                         .clickable(enabled = !disabled) {
                             if (action == SettingsManager.ACTION_CUSTOM_SIZE_TOGGLE) {
@@ -1289,7 +1224,34 @@ fun DisplayTab(
                             }
                         }
                         .padding(vertical = 4.dp),
-                    colors = ListItemDefaults.colors(containerColor = Color.Transparent)
+                    leadingContent = {
+                        ActionIcon(
+                            action = action,
+                            modifier = Modifier.size(24.dp),
+                            tint = if (disabled)
+                                MaterialTheme.colorScheme.primary.copy(alpha = 0.38f)
+                            else MaterialTheme.colorScheme.primary
+                        )
+                    },
+                    supportingContent =
+                        disabledReasonRes?.let { resId ->
+                        {
+                            Text(
+                                stringResource(resId),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                        }
+                    },
+                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                    content = {
+                        Text(
+                            displayName,
+                            color = if (disabled)
+                                MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
+                            else MaterialTheme.colorScheme.onSurface
+                        )
+                    },
                 )
             }
         }
@@ -1316,32 +1278,6 @@ fun DisplayTab(
                 modifier = Modifier.fillMaxWidth()
             ) {
                 ListItem(
-                    headlineContent = {
-                        Text(
-                            displayName,
-                            color = if (disabled)
-                                MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
-                            else MaterialTheme.colorScheme.onSurface
-                        )
-                    },
-                    supportingContent = disabledReasonRes?.let { resId ->
-                        {
-                            Text(
-                                stringResource(resId),
-                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
-                                style = MaterialTheme.typography.bodySmall
-                            )
-                        }
-                    },
-                    leadingContent = {
-                        ActionIcon(
-                            action = action,
-                            modifier = Modifier.size(24.dp),
-                            tint = if (disabled)
-                                MaterialTheme.colorScheme.primary.copy(alpha = 0.38f)
-                            else MaterialTheme.colorScheme.primary
-                        )
-                    },
                     modifier = Modifier
                         .clickable(enabled = !disabled) {
                             if (action == SettingsManager.ACTION_CUSTOM_DENSITY_TOGGLE) {
@@ -1359,7 +1295,33 @@ fun DisplayTab(
                             }
                         }
                         .padding(vertical = 4.dp),
-                    colors = ListItemDefaults.colors(containerColor = Color.Transparent)
+                    leadingContent = {
+                        ActionIcon(
+                            action = action,
+                            modifier = Modifier.size(24.dp),
+                            tint = if (disabled)
+                                MaterialTheme.colorScheme.primary.copy(alpha = 0.38f)
+                            else MaterialTheme.colorScheme.primary
+                        )
+                    },
+                    supportingContent = disabledReasonRes?.let { resId ->
+                        {
+                            Text(
+                                stringResource(resId),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                        }
+                    },
+                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                    content = {
+                        Text(
+                            displayName,
+                            color = if (disabled)
+                                MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
+                            else MaterialTheme.colorScheme.onSurface
+                        )
+                    },
                 )
             }
         }
@@ -1472,7 +1434,7 @@ fun ActionList(
                         verticalArrangement = Arrangement.spacedBy(4.dp),
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        specialKeys.forEach { (label, keyVal) ->
+                        specialKeys.forEach { [label, keyVal] ->
                             FilterChip(
                                 selected = keyName.equals(keyVal, ignoreCase = true),
                                 onClick = { letterInput = keyVal },
@@ -1655,44 +1617,6 @@ fun ActionList(
                 modifier = Modifier.fillMaxWidth()
             ) {
                 ListItem(
-                    headlineContent = {
-                        Text(
-                            displayName,
-                            color = if (disabled)
-                                MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
-                            else MaterialTheme.colorScheme.onSurface
-                        )
-                    },
-                    supportingContent = disabledReasonRes?.let { resId ->
-                        {
-                            Text(
-                                stringResource(resId),
-                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
-                                style = MaterialTheme.typography.bodySmall
-                            )
-                        }
-                    },
-                    leadingContent = {
-                        ActionIcon(
-                            action = action,
-                            modifier = Modifier.size(24.dp),
-                            tint = if (disabled)
-                                MaterialTheme.colorScheme.primary.copy(alpha = 0.38f)
-                            else MaterialTheme.colorScheme.primary
-                        )
-                    },
-                    trailingContent = if (isContinuum) {
-                        {
-                            Icon(
-                                imageVector = Icons.Rounded.KeyboardDoubleArrowRight,
-                                contentDescription = null,
-                                tint = if (disabled)
-                                    MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
-                                else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
-                    } else null,
                     modifier = Modifier
                         .clickable(enabled = !disabled) {
                             if (action == SettingsManager.ACTION_KEY_INPUT) {
@@ -1731,7 +1655,45 @@ fun ActionList(
                             }
                         }
                         .padding(vertical = 4.dp),
-                    colors = ListItemDefaults.colors(containerColor = Color.Transparent)
+                    leadingContent = {
+                        ActionIcon(
+                            action = action,
+                            modifier = Modifier.size(24.dp),
+                            tint = if (disabled)
+                                MaterialTheme.colorScheme.primary.copy(alpha = 0.38f)
+                            else MaterialTheme.colorScheme.primary
+                        )
+                    },
+                    trailingContent = if (isContinuum) {
+                        {
+                            Icon(
+                                imageVector = Icons.Rounded.KeyboardDoubleArrowRight,
+                                contentDescription = null,
+                                tint = if (disabled)
+                                    MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
+                                else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                    } else null,
+                    supportingContent = disabledReasonRes?.let { resId ->
+                        {
+                            Text(
+                                stringResource(resId),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                        }
+                    },
+                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                    content = {
+                        Text(
+                            displayName,
+                            color = if (disabled)
+                                MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
+                            else MaterialTheme.colorScheme.onSurface
+                        )
+                    },
                 )
             }
         }

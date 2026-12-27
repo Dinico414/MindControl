@@ -103,18 +103,12 @@ class ButtonMapperService : AccessibilityService() {
     private var lastRingerToggleTime = 0L
 
     // ── Keyboard modifier state ────────────────────────────────────────────
-    /** One-shot shift: the next typed character / key input is shifted, then it turns off. */
     private var isShiftHoldActive = false
-    /** Caps-lock style: letters stay uppercase until toggled off. */
     private var isShiftLockActive = false
-    /** Physical keys we swallowed and re-sent shifted (so their UP / repeats are swallowed too). */
     private val shiftConsumedKeys = mutableSetOf<Int>()
-    /** Keys we injected through the shell; they come back through onKeyEvent and must not be remapped. */
     private val recentlyInjected = mutableMapOf<Int, Long>()
     private val injectedEchoWindow = 2000L
 
-    // Managed (locked) Shift key: tap = Shift Hold, hold = Shift Lock, held + key = real Shift chord
-    /** Which Shift key is physically held right now (null = none). */
     private var shiftDownKeyCode: Int? = null
     private val physicalShiftDown: Boolean get() = shiftDownKeyCode != null
     private var shiftChordUsed = false
@@ -136,20 +130,12 @@ class ButtonMapperService : AccessibilityService() {
 
     private val keyboardKeyCodes = SettingsManager.keyboardKeyCodes
 
-    /**
-     * Key codes that belong to a dedicated hardware button on the current MindOne generation.
-     *
-     * Gen 1 has the Camera Button (27) and the Focus Button (134); Gen 2 has neither, so those two
-     * codes fall back to whatever else the system reports for them instead of being treated as
-     * dedicated hardware keys.
-     */
     private fun specialHardwareKeys(): Set<Int> =
         if (hasCameraHardware())
             setOf(134, 27, 25, 24, 131, 132, 133, 111)
         else
             setOf(25, 24, 131, 132, 133, 111)
 
-    /** True when the selected generation physically has the Camera and Focus buttons. */
     private fun hasCameraHardware(): Boolean =
         SettingsManager.getDeviceGen(this).hasCameraButton
 
@@ -846,19 +832,11 @@ class ButtonMapperService : AccessibilityService() {
             }
         }
 
-        // Gamepad mode runs before the Button Override gate below. Button Override exists to decide
-        // whether a *typing* key should be intercepted; a key the user explicitly bound on the
-        // gamepad picker is meant to be intercepted, so requiring that unrelated flag made every
-        // binding except the hardcoded-on comma key silently do nothing.
         if (gamepadActive && keyCode in keyboardKeyCodes) {
             val gamepadAction =
                 SettingsManager.getGamepadBinding(this, activeGamepadProfile(), keyCode)
             Log.d(tag, "Gamepad probe: key=$keyCode binding=${gamepadAction?.label} down=$isDown")
 
-            // A key set to "None" must not leak through to the app. In gamepad mode the key row is
-            // a controller, not a keyboard: a key with no binding deliberately does nothing, so it
-            // is consumed here (after the ButtonState update, so the on-screen key still lights up)
-            // rather than falling through to the typing path and being delivered to the app.
             if (gamepadAction == null) {
                 updateButtonState()
                 return true
@@ -868,13 +846,9 @@ class ButtonMapperService : AccessibilityService() {
                 updateButtonState()
                 val stick = gamepadAction.stick
                 when {
-                    // A profile switch sends no controller input: it only changes which profile's
-                    // bindings are in force, and does so on the press (nothing to release).
                     gamepadAction.profile != null -> {
                         if (isDown) {
                             SettingsManager.setActiveGamepadProfile(this, gamepadAction.profile)
-                            // Mirror it to the UI so the header and the key sub-labels follow the
-                            // switch immediately, rather than only on the next screen re-entry.
                             ButtonState.setGamepadProfile(gamepadAction.profile)
                             showProfileToast(gamepadAction.profile)
                             Log.i(tag, "Gamepad profile switched to ${gamepadAction.profile} (key $keyCode)")
@@ -882,10 +856,8 @@ class ButtonMapperService : AccessibilityService() {
                     }
                     stick != null && isDown -> pressStickDirection(gamepadAction, stick)
                     stick != null -> releaseStickDirection(gamepadAction, stick)
-                    // Triggers are analog axes, driven fully on or fully off.
                     SettingsManager.isTriggerKey(gamepadAction.keyCode) ->
                         setGamepadTrigger(gamepadAction.keyCode, isDown)
-                    // The D-pad rides the hat axes; press moves it, release re-centres.
                     isDpadAction(gamepadAction.keyCode) ->
                         setGamepadDpad(gamepadAction.keyCode, isDown)
                     isDown -> triggerGamepadAction(gamepadAction)
@@ -1023,8 +995,6 @@ class ButtonMapperService : AccessibilityService() {
         if (keyCode in keyboardKeyCodes) {
             ButtonState.setKeyPressed(keyCode, isDown)
 
-            // Respect the "Ignore keyboard active" setting for every key, including arrow-mapped
-            // ones: without it, a key must not override typing / a focused text field.
             if (!SettingsManager.isIgnoreKeyboardActive(this, keyCode) && isTextFieldFocused()) return false
 
             val isOurApp = currentPackage == packageName
@@ -1032,7 +1002,6 @@ class ButtonMapperService : AccessibilityService() {
 
             if (!hasCustomMapping(keyCode, state)) return false
 
-            // Reaching here means the event was already deduplicated above.
             processKeyEvent(keyCode, isDown, state)
             return true
         }
@@ -1046,8 +1015,6 @@ class ButtonMapperService : AccessibilityService() {
 
         val action = SettingsManager.getEffectiveAction(this, keyCode, state, type)
 
-        // Only actions where repeating makes sense repeat while held; everything else
-        // (toggles, clipboard, emoji, app launches, screenshots …) fires exactly once per hold.
         val volumePanelDefault = SettingsManager.isDefaultWhenVolumeVisible(this) &&
                 isVolumePanelVisibleState && (keyCode == 24 || keyCode == 25)
         if (!volumePanelDefault && !isRepeatableAction(keyCode, action)) return
@@ -1060,7 +1027,7 @@ class ButtonMapperService : AccessibilityService() {
                 action == SettingsManager.ACTION_DEFAULT
 
         val delay = when {
-            isKeyRepeat -> 100L // like a keyboard's auto-repeat
+            isKeyRepeat -> 100L
             isScroll -> 250L
             isVolume -> 150L
             else -> 600L
@@ -1070,7 +1037,6 @@ class ButtonMapperService : AccessibilityService() {
             override fun run() {
                 if (continuousActionTask[keyCode] != this) return
 
-                // Failsafe against "zombie" repetition if the UP event was missed or ignored.
                 if (!ButtonState.pressedKeys.value.contains(keyCode)) {
                     Log.w(tag, "Continuous action for $keyCode self-terminated (key no longer pressed)")
                     stopContinuousAction(keyCode)
@@ -1102,7 +1068,6 @@ class ButtonMapperService : AccessibilityService() {
             action
         }
 
-        // --- Forced Screen Off Volume behavior ---
         if (state == "OFF" && (keyCode == 24 || keyCode == 25)) {
             if (SettingsManager.isVolumeLongPressSkipEnabled(this)) {
                 if (type == "HOLD" || type == "LONG") {
@@ -1245,7 +1210,6 @@ class ButtonMapperService : AccessibilityService() {
             SettingsManager.ACTION_ARROW_DOWN,
             SettingsManager.ACTION_ARROW_LEFT,
             SettingsManager.ACTION_ARROW_RIGHT -> {
-                // Explicit Arrow action: send a plain keyboard arrow, never virtual controller input.
                 val name = SettingsManager.arrowKeyName(finalAction)!!
                 executeKeyInputAction(
                     KeyInput.Spec(shift = false, ctrl = false, alt = false, key = name),
@@ -1254,7 +1218,6 @@ class ButtonMapperService : AccessibilityService() {
                 true
             }
             SettingsManager.ACTION_SHIFT_HOLD -> {
-                // Like a phone keyboard: tapping Shift while Shift Lock is on turns the lock off.
                 if (isShiftLockActive) toggleShiftLock() else toggleShiftHold()
                 true
             }
@@ -1269,9 +1232,6 @@ class ButtonMapperService : AccessibilityService() {
             }
             SettingsManager.ACTION_OPEN_EMOJI_KEYBOARD -> { openEmojiKeyboard(); true }
 
-            // Switch the active controller profile. Deliberately inert outside gamepad mode:
-            // the profiles are a gamepad-only concept, so a key mapped to this action keeps doing
-            // nothing in normal keyboard mode rather than silently changing layout state.
             SettingsManager.ACTION_PROFILE_1,
             SettingsManager.ACTION_PROFILE_2,
             SettingsManager.ACTION_PROFILE_3 -> {
@@ -1337,12 +1297,8 @@ class ButtonMapperService : AccessibilityService() {
         }
     }
 
-    // Reusable toast for profile switches. Kept apart from [keyToast] (which the debug key toasts
-    // own) and shown regardless of SHOW_KEY_TOASTS: this is user feedback, not a debug aid, so it
-    // must appear even in a release build.
     private var profileToast: Toast? = null
 
-    /** Tells the user which controller profile is now active, e.g. "Profile 2". */
     private fun showProfileToast(profile: Int) {
         handler.post {
             profileToast?.cancel()
@@ -1375,32 +1331,17 @@ class ButtonMapperService : AccessibilityService() {
         }
     }
 
-    /**
-     * Registers the gamepad's rumble listener with [ShellManager].
-     *
-     * The virtual controller advertises force feedback, so a game will send rumble requests to it.
-     * Those are read back by the helper and forwarded here, where they are played on the phone's
-     * real motor. Idempotent: re-registering the same listener is harmless, so both start paths can
-     * call it without tracking whether it was set already.
-     */
     private fun attachRumbleListener() {
         ShellManager.setRumbleListener { magnitude, durationMs ->
             vibrateRumble(magnitude, durationMs)
         }
     }
 
-    /**
-     * Plays a rumble request forwarded from the virtual controller.
-     *
-     * [magnitude] is 0..255 (0 meaning "stop"), and [durationMs] is how long to buzz. Android's
-     * [VibrationEffect.createOneShot] takes a 1..255 amplitude, so the magnitude maps directly.
-     */
     private fun vibrateRumble(magnitude: Int, durationMs: Long) {
         try {
             val vibrator = (getSystemService(VIBRATOR_MANAGER_SERVICE) as VibratorManager).defaultVibrator
             if (!vibrator.hasVibrator()) return
 
-            // Magnitude 0 is the game asking to stop: cancel any buzz still running.
             if (magnitude <= 0 || durationMs <= 0L) {
                 vibrator.cancel()
                 return
@@ -1424,27 +1365,14 @@ class ButtonMapperService : AccessibilityService() {
         isShiftLockActive = !isShiftLockActive
         isShiftHoldActive = false
         vibrate(VibrationEffect.EFFECT_HEAVY_CLICK)
-        // Note: we deliberately don't inject KEYCODE_CAPS_LOCK anymore – combined with our own
-        // shifting it double-applied and produced lowercase letters.
         showToast(if (isShiftLockActive) "Shift Lock on" else "Shift Lock off")
         updateModifierIndicator()
     }
 
     // ── Keyboard: emoji ───────────────────────────────────────────────────
-
-    /** Last time the emoji picker was triggered – every trigger TOGGLES it, so never fire twice. */
     private var lastEmojiTriggerTime = 0L
 
-    /**
-     * Opens the emoji picker with exactly ONE signal: KEYCODE_EMOJI_PICKER (317) through the shell,
-     * so it passes the normal input pipeline and reaches the keyboard app.
-     *
-     * Previously several signals were sent (317, Meta+., Ctrl+., Alt+., toggleSoftInput). Each one
-     * toggles the picker, and the injected Ctrl+. came back through onKeyEvent and re-triggered this
-     * function – so the picker opened and closed again depending on timing.
-     * Also: never call performGlobalAction(18) – that is GLOBAL_ACTION_DPAD_LEFT (cursor jump).
-     */
-    private fun openEmojiKeyboard() {
+   private fun openEmojiKeyboard() {
         val now = SystemClock.uptimeMillis()
         if (now - lastEmojiTriggerTime < 1000L) {
             Log.d(tag, "openEmojiKeyboard ignored (already triggered ${now - lastEmojiTriggerTime} ms ago)")
@@ -1452,10 +1380,8 @@ class ButtonMapperService : AccessibilityService() {
         }
         lastEmojiTriggerTime = now
 
-        val keycodeEmojiPicker = 317 // KeyEvent.KEYCODE_EMOJI_PICKER (API 34+)
+        val keycodeEmojiPicker = 317
         if (!ShellManager.isAvailable()) {
-            // Keys sent through the accessibility input connection go to the app, not to the keyboard
-            // app, so they can't open its emoji picker – the shell is the only route that works.
             Log.w(tag, "openEmojiKeyboard needs Shizuku/root")
             showToast("Emoji keyboard needs Shizuku")
             return
@@ -1473,11 +1399,6 @@ class ButtonMapperService : AccessibilityService() {
 
     // ── Keyboard: key input / arrows ──────────────────────────────────────
 
-    /**
-     * [asKeyboard] marks a key the user set as an explicit *action* (e.g. the Arrow actions in the
-     * action picker). Such a key must behave as a plain keyboard key and never be re-emitted as
-     * virtual controller input, so it stays completely separate from the gamepad/controller mode.
-     */
     private fun executeKeyInputAction(spec: KeyInput.Spec, asKeyboard: Boolean = false) {
         val keyCode = KeyInput.resolveKeyCode(spec.key)
         if (keyCode == KeyEvent.KEYCODE_UNKNOWN) {
@@ -1485,7 +1406,6 @@ class ButtonMapperService : AccessibilityService() {
             return
         }
 
-        // Shift Lock behaves like Caps Lock (letters only); Shift Hold shifts any next key once.
         val lockApplies = isShiftLockActive && KeyInput.isLetter(keyCode)
         val shift = spec.shift || isShiftHoldActive || lockApplies
         if (isShiftHoldActive) {
@@ -1502,15 +1422,6 @@ class ButtonMapperService : AccessibilityService() {
                 (if (ctrl) KeyEvent.META_CTRL_ON or KeyEvent.META_CTRL_LEFT_ON else 0) or
                 (if (alt) KeyEvent.META_ALT_ON or KeyEvent.META_ALT_LEFT_ON else 0)
 
-    /**
-     * Delivers a key with modifiers, trying the best available route:
-     * 1. Accessibility input connection (Android 13+) – instant, works in any focused text field, no Shizuku.
-     * 2. Shell (`input keycombination` / `input keyevent`) – works everywhere, but each call is slow.
-     * 3. Accessibility node actions – text fields only (type, delete, move cursor, select, copy/paste).
-     *
-     * [typing] = re-sending physical keyboard input; prefers the fast, ordered routes over the shell
-     * so fast typing doesn't arrive out of order.
-     */
     private fun injectKey(
         keyCode: Int,
         shift: Boolean,
@@ -1521,9 +1432,6 @@ class ButtonMapperService : AccessibilityService() {
     ) {
         val meta = metaStateFor(shift, ctrl, alt)
 
-        // Arrow keys double as D-pad navigation. Inside a text field they move the caret; outside
-        // they move focus like a controller, which the IME connection can't do, so route those to
-        // the dedicated path instead of the generic IME-first flow below.
         if (keyCode in KeyInput.arrowKeyCodes && !typing) {
             if (injectViaDpadNavigation(keyCode, meta, asKeyboard)) {
                 Log.d(tag, "injectKey $keyCode -> dpad navigation")
@@ -1551,30 +1459,12 @@ class ButtonMapperService : AccessibilityService() {
         showToast("Key input needs a focused text field or Shizuku")
     }
 
-    /**
-     * D-pad navigation for arrow keys.
-     *
-     * The preferred route is a virtual gamepad: the event enters the system tagged SOURCE_GAMEPAD,
-     * so Android's Focus Navigation Engine moves focus before the app is consulted. That is what
-     * makes arrows behave like a physical Xbox controller and removes the "only works in some
-     * apps" problem, because the app never gets the chance to ignore the key.
-     *
-     * If the gamepad device cannot be created (no Shizuku/root, or an OEM blocks /dev/uinput) the
-     * original chain still runs: caret movement in text fields, shell D-pad injection, the raw key
-     * to the focused app, a geometric focus search, then a scroll fallback.
-     */
     private fun injectViaDpadNavigation(keyCode: Int, meta: Int, asKeyboard: Boolean = false): Boolean {
         val editable = focusedEditableNode()
         if (editable != null) {
-            // Text field: move the caret at character/line granularity like a keyboard arrow.
             if (injectViaNodeActions(keyCode, meta)) return true
         }
 
-        // 0) Controller-style navigation through a virtual gamepad, when enabled and available.
-        //
-        // Skipped for a user-set Arrow *action* (asKeyboard): that action must be delivered as a
-        // real keyboard arrow, so it never enters the virtual controller device. This keeps the
-        // settable Arrow actions fully separate from the gamepad/controller mode.
         if (!asKeyboard && SettingsManager.isVirtualDpadEnabled(this)) {
             val direction = dpadDirectionFor(keyCode)
             if (direction != null && ShellManager.sendDpad(direction)) {
@@ -1590,8 +1480,6 @@ class ButtonMapperService : AccessibilityService() {
         }
 
         // 2) No shell: hand the raw D-pad key to the focused app. Apps with their own D-pad/focus
-        //    handling (TV UIs, launchers, lists) move focus from this. This must happen BEFORE the
-        //    generic IME path so it isn't swallowed only when a text field is focused.
         if (editable == null && injectViaAccessibilityIme(keyCode, meta)) {
             return true
         }
@@ -1606,57 +1494,21 @@ class ButtonMapperService : AccessibilityService() {
     // ---------------------------------------------------------------------
     // Gamepad mode
     // ---------------------------------------------------------------------
-    //
-    // Kept separate from the keyboard path on purpose. Nothing in this section writes to the
-    // arrow/action storage, and the arrow path never reads anything here, so enabling gamepad
-    // mode cannot change how arrow keys behave.
-
-    /**
-     * Set when the user starts the controller by hand from settings.
-     *
-     * While true the controller stays advertised whatever app is in front, and the watchdog leaves
-     * it alone instead of tearing it down on its next pass.
-     */
     @Volatile
     private var manualGamepadRequested = false
 
-    /**
-     * Whether the resident gamepad device is currently advertised.
-     *
-     * Written by the watchdog and read on the key-event path, so it is volatile: the key path
-     * must see the latest value without waiting for the next sync pass.
-     */
     @Volatile
     private var gamepadActive = false
 
-    /** How often the gamepad state is re-checked, independent of window-change events. */
     private val GAMEPAD_WATCHDOG_INTERVAL_MS = 1500L
 
-    /**
-     * The controller profile whose bindings are currently in force.
-     *
-     * Read on every gamepad key event, so switching profile takes effect immediately without a
-     * restart. Profiles are independent of the keyboard path -- this is only consulted inside the
-     * gamepad branch below.
-     */
     private fun activeGamepadProfile(): Int = SettingsManager.getActiveGamepadProfile(this)
 
-    /**
-     * Creates or removes the gamepad device so it matches the app that is now in front.
-     *
-     * The controller is advertised only inside the apps the user chose, so the rest of the system
-     * never sees a controller that is not being used.
-     */
     private fun syncGamepadForForegroundApp() {
-        // Falls back to the window's own package when no window change has been seen yet, which is
-        // the case right after a service start. Without this the lookup used a null package and
-        // gamepad mode never engaged until the user happened to switch apps.
-        val foreground = lastPackageName
+         val foreground = lastPackageName
             ?: rootInActiveWindow?.packageName?.toString()
 
-        // A manual start from settings holds the controller open regardless of the foreground app,
-        // until the user stops it. Without this the watchdog would tear it down on its next pass.
-        if (manualGamepadRequested) {
+         if (manualGamepadRequested) {
             if (!gamepadActive) {
                 if (ShellManager.startGamepad()) {
                     gamepadActive = true
@@ -1672,10 +1524,7 @@ class ButtonMapperService : AccessibilityService() {
 
         val shouldBeActive = SettingsManager.isGamepadApp(this, foreground)
 
-        // Only act (and log) when something actually differs. The watchdog runs every 1.5 s, so
-        // logging each pass would flood the log and hide the entries that matter.
         if (shouldBeActive == gamepadActive) {
-            // Still re-post the notification while active, so it survives being dismissed.
             if (gamepadActive) showGamepadNotification(foreground)
             return
         }
@@ -1705,20 +1554,12 @@ class ButtonMapperService : AccessibilityService() {
         }
     }
 
-    /**
-     * Sends one gamepad binding: a controller button, or a stick direction.
-     *
-     * Buttons go through the normal key path; stick directions are accumulated per stick so two
-     * can be held at once (e.g. L-Up + L-Right) and each contributes to its own axis.
-     */
     private fun triggerGamepadAction(action: SettingsManager.GamepadAction) {
         val stick = action.stick
         if (stick != null) {
             pressStickDirection(action, stick)
             return
         }
-        // Sent through the gamepad device as a real controller button, not injected as a key
-        // event: an app reading controller input would ignore a synthetic keyevent.
         val hid = SettingsManager.hidCodeFor(action.keyCode)
         if (hid == 0) {
             Log.w(tag, "Gamepad: no HID code for ${action.label} (${action.keyCode})")
@@ -1727,22 +1568,14 @@ class ButtonMapperService : AccessibilityService() {
         ShellManager.sendPadButton(hid, isDown = true)
     }
 
-    /** True when a binding is one of the four D-pad directions. */
     private fun isDpadAction(androidKeyCode: Int): Boolean = when (androidKeyCode) {
         KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN,
         KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT -> true
         else -> false
     }
 
-    /**
-     * Currently held D-pad directions.
-     *
-     * Tracked as a set so two can be held at once (up + left gives a diagonal) and releasing one
-     * leaves the other applied, exactly like a real hat switch.
-     */
     private val heldDpadDirections = mutableSetOf<Int>()
 
-    /** Presses or releases one D-pad direction and re-sends the resulting hat position. */
     private fun setGamepadDpad(androidKeyCode: Int, isDown: Boolean) {
         if (isDown) heldDpadDirections.add(androidKeyCode) else heldDpadDirections.remove(androidKeyCode)
 
@@ -1755,12 +1588,6 @@ class ButtonMapperService : AccessibilityService() {
         ShellManager.sendPadDpad(x, y)
     }
 
-    /**
-     * Sets one trigger fully pressed or released.
-     *
-     * Triggers are 0..255 axes, not buttons: pressing sets 255, releasing returns to 0. The other
-     * trigger keeps whatever value it already had.
-     */
     private fun setGamepadTrigger(androidKeyCode: Int, isDown: Boolean) {
         val left = if (androidKeyCode == KeyEvent.KEYCODE_BUTTON_L2) isDown else heldTriggers.contains(KeyEvent.KEYCODE_BUTTON_L2)
         val right = if (androidKeyCode == KeyEvent.KEYCODE_BUTTON_R2) isDown else heldTriggers.contains(KeyEvent.KEYCODE_BUTTON_R2)
@@ -1773,20 +1600,16 @@ class ButtonMapperService : AccessibilityService() {
         ShellManager.sendPadTrigger(leftValue, rightValue)
     }
 
-    /** Which triggers are currently held, so each axis is independent of the other. */
     private val heldTriggers = mutableSetOf<Int>()
 
-    /** A trigger is fully on or fully off, so there are only these two values. */
     private val TRIGGER_FULL = 255
 
-    /** Releases the controller button bound to a key, so it does not stay latched down. */
     private fun releaseGamepadAction(action: SettingsManager.GamepadAction) {
         val hid = SettingsManager.hidCodeFor(action.keyCode)
         if (hid == 0) return
         ShellManager.sendPadButton(hid, isDown = false)
     }
 
-    /** Currently held stick directions, per stick. */
     private val heldStickDirections =
         mutableMapOf<Boolean, MutableSet<SettingsManager.StickDirection>>()
 
@@ -1805,23 +1628,15 @@ class ButtonMapperService : AccessibilityService() {
     ) {
         heldStickDirections[stick.isLeft]?.remove(stick)
         Log.d(tag, "Gamepad stick direction released: ${action.label}")
-        // Recomputes both sticks; a stick with nothing held sums to zero, i.e. centred.
         applySticks()
     }
 
-    /**
-     * One stick's axis value.
-     *
-     * Held directions are summed and clamped to full deflection, so up + right gives a diagonal
-     * at full value on both axes, while opposing directions cancel back to center.
-     */
     private fun stickAxis(isLeft: Boolean, axis: Int): Int {
         val held = heldStickDirections[isLeft].orEmpty()
         val sum = held.sumOf { if (axis == 0) it.x else it.y }.coerceIn(-1, 1)
         return sum * STICK_FULL_DEFLECTION
     }
 
-    /** Sends both sticks from everything currently held. */
     private fun applySticks() {
         ShellManager.sendPadStick(
             leftX = stickAxis(isLeft = true, axis = 0),
@@ -1831,13 +1646,8 @@ class ButtonMapperService : AccessibilityService() {
         )
     }
 
-    /** Full deflection an analog stick reports at its limit; matches the native device range. */
     private val STICK_FULL_DEFLECTION = 32767
 
-    /**
-     * Maps an arrow key code to the helper's direction name, or null if it is not an arrow.
-     * The names match the protocol implemented by `virtual_dpad.c`.
-     */
     private fun dpadDirectionFor(keyCode: Int): String? = when (keyCode) {
         KeyEvent.KEYCODE_DPAD_UP -> "UP"
         KeyEvent.KEYCODE_DPAD_DOWN -> "DOWN"
@@ -1846,14 +1656,6 @@ class ButtonMapperService : AccessibilityService() {
         else -> null
     }
 
-    /**
-     * No-root D-pad navigation: finds the nearest focusable node in the arrow's direction (geometric
-     * search over the accessibility tree) and focuses it, imitating a controller D-pad.
-     *
-     * ACTION_FOCUS does not report back through findFocus(FOCUS_ACCESSIBILITY), so we keep our own
-     * cursor of the last node we focused. Otherwise, the next press would recompute from a null/stale
-     * reference and keep re-selecting the same first item.
-     */
     private var dpadFocusCursor: AccessibilityNodeInfo? = null
 
     private fun moveFocusByDirection(keyCode: Int): Boolean {
@@ -1877,7 +1679,6 @@ class ButtonMapperService : AccessibilityService() {
             val all = ArrayList<AccessibilityNodeInfo>()
             collectFocusableNodes(root, all)
             for (candidate in all) {
-                // Skip the node we already focused (compare bounds, since node identity is not stable).
                 candidate.getBoundsInScreen(candidateRect)
                 val w = candidateRect.width()
                 val h = candidateRect.height()
@@ -1890,16 +1691,14 @@ class ButtonMapperService : AccessibilityService() {
                 val dx = candidateRect.exactCenterX() - cx
                 val dy = candidateRect.exactCenterY() - cy
 
-                val (primary, secondary) = when (keyCode) {
+                val [primary, secondary] = when (keyCode) {
                     KeyEvent.KEYCODE_DPAD_RIGHT -> dx to kotlin.math.abs(dy)
                     KeyEvent.KEYCODE_DPAD_LEFT -> -dx to kotlin.math.abs(dy)
                     KeyEvent.KEYCODE_DPAD_DOWN -> dy to kotlin.math.abs(dx)
-                    else -> -dy to kotlin.math.abs(dx) // DPAD_UP
+                    else -> -dy to kotlin.math.abs(dx)
                 }
-                // Require the candidate to be in the requested direction when we have a cursor.
                 if (hasCurrent && primary <= 0f) continue
 
-                // Prefer aligned, close nodes: primary distance dominates, cross-axis penalized.
                 val score = if (hasCurrent) primary + secondary * 2f else secondary
                 if (score < bestScore) {
                     bestScore = score
@@ -1917,7 +1716,6 @@ class ButtonMapperService : AccessibilityService() {
         }
     }
 
-    /** Collects every visible, focusable node in the tree (bounded depth to stay cheap). */
     private fun collectFocusableNodes(
         node: AccessibilityNodeInfo?,
         out: MutableList<AccessibilityNodeInfo>,
@@ -1930,10 +1728,6 @@ class ButtonMapperService : AccessibilityService() {
         }
     }
 
-    /**
-     * Last-resort fallback for arrow keys when there is no shell and no focusable target.
-     * Moves the nearest scrollable ancestor the way a controller would.
-     */
     private fun performDpadScroll(keyCode: Int): Boolean {
         val forward = keyCode == KeyEvent.KEYCODE_DPAD_DOWN || keyCode == KeyEvent.KEYCODE_DPAD_RIGHT
         return try {
@@ -1990,8 +1784,6 @@ class ButtonMapperService : AccessibilityService() {
         }
         markInjected(modifiers + keyCode)
 
-        // "input keyevent 59 29" presses Shift and A one after another, it does NOT hold Shift.
-        // keycombination actually holds the modifiers down.
         val command = if (modifiers.isEmpty()) {
             "input keyevent $keyCode"
         } else {
@@ -2065,7 +1857,6 @@ class ButtonMapperService : AccessibilityService() {
         return node.performAction(AccessibilityNodeInfo.ACTION_SET_SELECTION, args)
     }
 
-    /** Replaces the selection (or deletes around the cursor) via SET_TEXT, keeping the cursor in place. */
     private fun replaceSelection(
         node: AccessibilityNodeInfo,
         insert: String,
@@ -2116,10 +1907,6 @@ class ButtonMapperService : AccessibilityService() {
         }
     }
 
-    /**
-     * DEFAULT for a keyboard key: we consumed the real key (because another press type of it is
-     * mapped), so re-send it ourselves. Shift Hold / Shift Lock apply exactly like normal typing.
-     */
     private fun injectDefaultKeyboardKey(keyCode: Int) {
         val holdApplies = isShiftHoldActive && KeyInput.isShiftable(keyCode)
         val lockApplies = isShiftLockActive && KeyInput.isLetter(keyCode)
@@ -2169,7 +1956,6 @@ class ButtonMapperService : AccessibilityService() {
             startActivity(intent)
         } catch (_: Exception) {
             Log.d(tag, "ACTION_VOICE_COMMAND failed, falling back to ACTION_ASSIST")
-            // (performGlobalAction(16) was removed: 16 is GLOBAL_ACTION_DPAD_UP, not "assist")
             val assistIntent = Intent(Intent.ACTION_ASSIST)
             assistIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             try {
@@ -2303,15 +2089,6 @@ class ButtonMapperService : AccessibilityService() {
         return false
     }
 
-    /**
-     * Launches a single activity of another app, as listed by the activity picker.
-     *
-     * An exported activity is started through a plain [ComponentName] intent, exactly like a
-     * launcher shortcut would. A non-exported one cannot be started that way at all -- and, unlike
-     * a missing activity, Android does not throw for it: the start is simply filtered out during
-     * resolution and never reaches the target. So the export state is checked up front and a
-     * non-exported activity goes straight to the privileged `am start` path instead.
-     */
     private fun launchActivity(action: String): Boolean {
         val target = SettingsManager.parseActivityAction(action)
         if (target == null) {
@@ -2320,9 +2097,6 @@ class ButtonMapperService : AccessibilityService() {
         }
         Log.d(tag, "Launching activity: ${target.packageName}/${target.className}")
 
-        // The picker only offers non-exported activities when root is granted; anything else is
-        // an action saved before that gate existed, or a component that has since been removed
-        // or made private.
         if (!isActivityExported(target)) {
             Log.d(tag, "Activity is not exported, using shell: ${target.className}")
             return launchActivityViaShell(target)
@@ -2337,17 +2111,11 @@ class ButtonMapperService : AccessibilityService() {
             )
             true
         } catch (e: Exception) {
-            // The activity may have been removed or hidden by an app update, or the package may
-            // no longer be visible to us.
             Log.e(tag, "Error launching activity $action", e)
             false
         }
     }
 
-    /**
-     * Whether [target] is declared `exported`. Unknown components count as non-exported, which
-     * routes them to the shell path where the failure is reported plainly.
-     */
     private fun isActivityExported(target: SettingsManager.ActivityTarget): Boolean = try {
         val info = packageManager.getActivityInfo(
             ComponentName(target.packageName, target.className),
@@ -2359,23 +2127,12 @@ class ButtonMapperService : AccessibilityService() {
         false
     }
 
-    /**
-     * Starts an activity through a privileged shell: the only way into a non-exported one.
-     *
-     * `am start` needs the target component quoted because `` $ `` is legal in an activity class
-     * name (a nested settings screen, for example), which the shell would otherwise expand.
-     */
     private fun launchActivityViaShell(target: SettingsManager.ActivityTarget): Boolean {
-        // Only uid 0 can start a component that is not exported: the Shizuku shell (uid 2000) is
-        // blocked by the same package-visibility check that blocks us. This matches the picker,
-        // which greys non-exported activities out until root is granted.
         if (!ShellManager.isRootAvailable()) {
             Log.w(tag, "Activity is not exported and no root shell is available: ${target.className}")
             return false
         }
         val component = "${target.packageName}/${target.className}"
-        // runShellCommandBlocking() waits for the process to exit, so it must never run on the
-        // service's main thread.
         Thread {
             val output = ShellManager.runShellCommandBlocking("am start -n '$component'")
             val failed = output.contains("Error", ignoreCase = true) ||
@@ -2808,13 +2565,13 @@ class ButtonMapperService : AccessibilityService() {
                         Log.d(tag, "Screen size set to full (wm size reset)")
                     }
                     "4:3" -> {
-                        val (width, _) = getPhysicalDimensions()
+                        val [width, _] = getPhysicalDimensions()
                         val height = calculateHeight43(width)
                         ShellManager.runShellCommand("wm size ${width}x$height")
                         Log.d(tag, "Screen size set to 4:3 (${width}x$height)")
                     }
                     "16:9" -> {
-                        val (width, _) = getPhysicalDimensions()
+                        val [width, _] = getPhysicalDimensions()
                         val height = calculateHeight169(width)
                         ShellManager.runShellCommand("wm size ${width}x$height")
                         Log.d(tag, "Screen size set to 16:9 (${width}x$height)")
@@ -2836,7 +2593,7 @@ class ButtonMapperService : AccessibilityService() {
         try {
             if (ShellManager.isAvailable()) {
                 val output = ShellManager.runShellCommandBlocking("wm size")
-                val (physicalWidth, physicalHeight) = extractPhysicalDimensions(output)
+                val [physicalWidth, physicalHeight] = extractPhysicalDimensions(output)
                 val physicalSizeString = "${physicalWidth}x${physicalHeight}"
                 val target43 = "${physicalWidth}x${calculateHeight43(physicalWidth)}"
                 val target169 = "${physicalWidth}x${calculateHeight169(physicalWidth)}"
@@ -2984,15 +2741,11 @@ class ButtonMapperService : AccessibilityService() {
         if (instance === this) instance = null
         ShellManager.stopMonitoring()
         gamepadHandler.removeCallbacks(gamepadWatchdog)
-        // Drop the resident controller first, then the helper: otherwise the phone would keep
-        // reporting a connected gamepad after the service is gone.
         ShellManager.stopGamepad()
         gamepadActive = false
-        // Clear the rumble routing too, so a late event cannot buzz after the service is gone.
         ShellManager.setRumbleListener(null)
         hideGamepadNotification()
         ShellManager.stopVirtualDpad()
-        // Nothing else will post to it now, so the dedicated thread can be released.
         gamepadThread.quitSafely()
     }
 }
