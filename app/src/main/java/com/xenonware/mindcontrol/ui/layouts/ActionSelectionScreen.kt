@@ -24,14 +24,19 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.KeyboardDoubleArrowRight
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.ContainedLoadingIndicator
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
@@ -57,14 +62,19 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import androidx.core.graphics.drawable.toBitmap
 import com.xenon.mylibrary.ActivityScreen
 import com.xenon.mylibrary.res.XenonDialog
+import com.xenon.mylibrary.res.XenonTextField
+import com.xenon.mylibrary.values.LargestSpacing
 import com.xenonware.mindcontrol.KeyInput
 import com.xenonware.mindcontrol.R
 import com.xenonware.mindcontrol.SettingsManager
@@ -119,6 +129,7 @@ fun ActionSelectionScreen(
         stringResource(R.string.tab_keyboard),
         stringResource(R.string.tab_apps),
         stringResource(R.string.tab_shortcuts),
+        stringResource(R.string.tab_activities),
         stringResource(R.string.tab_system),
         stringResource(R.string.tab_media),
         stringResource(R.string.tab_display)
@@ -127,9 +138,11 @@ fun ActionSelectionScreen(
     val scope = rememberCoroutineScope()
     val isScreenOff = config.state == "OFF"
     var shellReady by remember { mutableStateOf(false) }
+    var rootReady by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
         while (true) {
             shellReady = ShellManager.isAvailable()
+            rootReady = ShellManager.isRootAvailable()
             kotlinx.coroutines.delay(2000.milliseconds)
         }
     }
@@ -215,9 +228,10 @@ fun ActionSelectionScreen(
                         1 -> KeyboardTab(config, onActionSelected, shellReady, contentPadding)
                         2 -> AppsTab(config, onActionSelected, isScreenOff, contentPadding)
                         3 -> ShortcutsTab(config, onActionSelected, isScreenOff, contentPadding)
-                        4 -> SystemTab(config, onActionSelected, shellReady, contentPadding)
-                        5 -> MediaTab(config, onActionSelected, shellReady, contentPadding)
-                        6 -> DisplayTab(config, onActionSelected, shellReady, contentPadding)
+                        4 -> ActivitiesTab(config, onActionSelected, isScreenOff, rootReady, contentPadding)
+                        5 -> SystemTab(config, onActionSelected, shellReady, contentPadding)
+                        6 -> MediaTab(config, onActionSelected, shellReady, contentPadding)
+                        7 -> DisplayTab(config, onActionSelected, shellReady, contentPadding)
                     }
                 }
             }
@@ -558,6 +572,423 @@ fun ShortcutsTab(
                 }
             }
         }
+    }
+}
+
+data class ActivityItem(
+    val label: String,
+    val packageName: String,
+    val className: String,
+    val appLabel: String,
+    val icon: ImageBitmap?,
+    val exported: Boolean
+)
+
+/** One app's activities, as shown under a collapsible header in the picker. */
+data class ActivityPackageGroup(
+    val packageName: String,
+    val appLabel: String,
+    val icon: ImageBitmap?,
+    val activities: List<ActivityItem>
+)
+
+/**
+ * Lists every `[activity]` of every installed app, the way dedicated activity launchers do.
+ *
+ * Applications expose far more entry points than the single launcher intent the Apps tab can see:
+ * settings sub-screens, share targets, playback screens and internal tools all have their own
+ * activity. Enumerating them needs package visibility (see `QUERY_ALL_PACKAGES` in the manifest),
+ * which this app already relies on for its privileged tooling.
+ *
+ * The list is grouped by package: an app can own dozens of activities, and a flat list of
+ * thousands of rows is impossible to scan. Groups start collapsed and open on a tap, or all at
+ * once as soon as a search is entered.
+ *
+ * Non-exported activities are listed too, but flagged: the system blocks them for ordinary apps,
+ * so they are only selectable while root is granted (the service then starts them through `am`).
+ */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+fun ActivitiesTab(
+    config: ActionConfig,
+    onActionSelected: (String) -> Unit,
+    isScreenOff: Boolean,
+    rootReady: Boolean,
+    contentPadding: PaddingValues
+) {
+    val context = LocalContext.current
+    val pm = context.packageManager
+    val scope = rememberCoroutineScope()
+    val activityItems = remember { mutableStateListOf<ActivityItem>() }
+    var loaded by remember { mutableStateOf(false) }
+    var query by rememberSaveable { mutableStateOf("") }
+    // The packages the user opened by hand. A search opens every group without touching this, so
+    // clearing the query returns to exactly the groups the user had open before.
+    var expandedByUser by remember { mutableStateOf(setOf<String>()) }
+
+    LaunchedEffect(Unit) {
+        scope.launch(Dispatchers.IO) {
+            // Out-of-band icons are decoded straight to a bitmap: there can be thousands of
+            // activities, and decoding on the main thread per row would drop frames while
+            // scrolling. Bitmaps are also cached per package, since most activities of one app
+            // share its icon.
+            val iconCache = mutableMapOf<String, ImageBitmap?>()
+            fun cachedIcon(key: String, loader: () -> Drawable?): ImageBitmap? =
+                iconCache.getOrPut(key) {
+                    runCatching { loader()?.toBitmap()?.asImageBitmap() }.getOrNull()
+                }
+
+            val list = runCatching {
+                pm.getInstalledPackages(
+                    PackageManager.PackageInfoFlags.of(PackageManager.GET_ACTIVITIES.toLong())
+                )
+                    .flatMap { pkgInfo ->
+                        // Packages without activities are common (services, providers) and are
+                        // skipped before their icon is decoded.
+                        val activities = pkgInfo.activities
+                        if (activities.isNullOrEmpty()) return@flatMap emptyList()
+
+                        val appLabel = runCatching {
+                            pkgInfo.applicationInfo?.loadLabel(pm).toString()
+                        }.getOrNull().orEmpty().ifEmpty { pkgInfo.packageName }
+                        val appIconRes = pkgInfo.applicationInfo?.icon ?: 0
+                        val appIcon = cachedIcon(pkgInfo.packageName) {
+                            pkgInfo.applicationInfo?.loadIcon(pm)
+                        }
+
+                        activities.map { activityInfo ->
+                            // The app icon is the common case. Only a per-activity icon that
+                            // actually differs gets resolved separately.
+                            val declaresOwnIcon =
+                                activityInfo.icon != 0 && activityInfo.icon != appIconRes
+                            val icon = if (declaresOwnIcon) {
+                                cachedIcon("${pkgInfo.packageName}/${activityInfo.name}") {
+                                    runCatching { activityInfo.loadIcon(pm) }.getOrNull()
+                                } ?: appIcon
+                            } else {
+                                appIcon
+                            }
+                            ActivityItem(
+                                label = runCatching { activityInfo.loadLabel(pm).toString() }
+                                    .getOrNull().orEmpty().ifEmpty { activityInfo.name },
+                                packageName = activityInfo.packageName,
+                                className = activityInfo.name,
+                                appLabel = appLabel,
+                                icon = icon,
+                                exported = activityInfo.exported
+                            )
+                        }
+                    }
+                    .sortedWith(compareBy({ it.appLabel.lowercase() }, { it.label.lowercase() }))
+            }.getOrDefault(emptyList())
+
+            withContext(Dispatchers.Main) {
+                activityItems.clear()
+                activityItems.addAll(list)
+                loaded = true
+            }
+        }
+    }
+
+    val searching = query.isNotBlank()
+
+    // Filtered once per query and per load, then folded into one group per package. The group
+    // keeps the app's icon so the header can show it without decoding anything again.
+    val groups = remember(activityItems.size, loaded, query) {
+        val needle = query.trim().lowercase()
+        activityItems
+            .filter {
+                needle.isEmpty() ||
+                    it.label.lowercase().contains(needle) ||
+                    it.className.lowercase().contains(needle) ||
+                    it.packageName.lowercase().contains(needle) ||
+                    it.appLabel.lowercase().contains(needle)
+            }
+            .groupBy { it.packageName }
+            .map { (pkg, entries) ->
+                ActivityPackageGroup(
+                    packageName = pkg,
+                    appLabel = entries.first().appLabel,
+                    icon = entries.first().icon,
+                    activities = entries.sortedBy { it.label.lowercase() }
+                )
+            }
+            .sortedBy { it.appLabel.lowercase() }
+    }
+
+    Column(modifier = Modifier.fillMaxSize()) {
+        XenonTextField(
+            value = query,
+            onValueChange = { query = it },
+            singleLine = true,
+            placeholder = { Text(stringResource(R.string.search_activities_hint)) },
+            // Same 16 dp gap below the tab selector as the other tabs get through their
+            // list content padding.
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 16.dp, end = 16.dp, top = 16.dp)
+        )
+
+        if (!loaded) {
+            // Out-of-band enumeration touches the package manager for every installed app and
+            // decodes every icon, so there is always a visible beat before the list appears.
+            Box(
+                modifier = Modifier.fillMaxSize(),
+                contentAlignment = Alignment.Center
+            ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    ContainedLoadingIndicator()
+                    Spacer(modifier = Modifier.height(16.dp))
+                    Text(
+                        stringResource(R.string.loading_activities),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                }
+            }
+            return@Column
+        }
+
+        if (groups.isEmpty()) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Text(
+                    stringResource(R.string.no_activities_found),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            return@Column
+        }
+
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = contentPadding,
+            // Tiles inside one package stay tight; the gap between packages uses the same outer
+            // group spacing the settings screens from Xenon-Commons use.
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            if (isScreenOff) {
+                item {
+                    Text(
+                        stringResource(R.string.wake_screen_activities_msg),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.padding(bottom = 8.dp)
+                    )
+                }
+            }
+
+            groups.forEachIndexed { groupIndex, group ->
+                // A search opens every group so matches are never hidden behind a collapsed header.
+                val expanded = searching || group.packageName in expandedByUser
+
+                item(key = "group:${group.packageName}") {
+                    ActivityGroupHeader(
+                        group = group,
+                        expanded = expanded,
+                        // Every package group after the first is pushed down by the settings-style
+                        // outer group spacing, so groups read as separate blocks.
+                        topSpacing = if (groupIndex == 0) 0.dp else LargestSpacing,
+                        // While searching the headers are informational: the groups are already
+                        // open, so there is nothing to toggle.
+                        onClick = if (searching) {
+                            null
+                        } else {
+                            {
+                                expandedByUser = if (group.packageName in expandedByUser) {
+                                    expandedByUser - group.packageName
+                                } else {
+                                    expandedByUser + group.packageName
+                                }
+                            }
+                        }
+                    )
+                }
+
+                if (!expanded) return@forEachIndexed
+
+                items(
+                    count = group.activities.size,
+                    key = { index -> "activity:${group.packageName}/${group.activities[index].className}" }
+                ) { index ->
+                    ActivityRow(
+                        item = group.activities[index],
+                        config = config,
+                        isScreenOff = isScreenOff,
+                        rootReady = rootReady,
+                        onActionSelected = onActionSelected
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** Collapsible header for one package, showing its icon, name and activity count. */
+@Composable
+private fun ActivityGroupHeader(
+    group: ActivityPackageGroup,
+    expanded: Boolean,
+    topSpacing: Dp,
+    onClick: (() -> Unit)?
+) {
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        shape = RoundedCornerShape(16.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = topSpacing)
+    ) {
+        ListItem(
+            headlineContent = {
+                Text(
+                    group.appLabel,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            },
+            supportingContent = {
+                Text(
+                    text = group.packageName,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+                    style = MaterialTheme.typography.bodySmall,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            },
+            leadingContent = {
+                val bitmap = group.icon
+                if (bitmap != null) {
+                    Image(
+                        bitmap = bitmap,
+                        contentDescription = null,
+                        modifier = Modifier.size(40.dp)
+                    )
+                } else {
+                    ActionIcon(
+                        action = SettingsManager.activityAction(
+                            group.packageName,
+                            group.activities.first().className,
+                            group.appLabel
+                        ),
+                        modifier = Modifier.size(24.dp),
+                        tint = MaterialTheme.colorScheme.primary
+                    )
+                }
+            },
+            trailingContent = {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = group.activities.size.toString(),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.labelMedium
+                    )
+                    // No chevron while searching: the groups are forced open and cannot be
+                    // collapsed, so an expand/collapse affordance would be a lie.
+                    if (onClick != null) {
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Icon(
+                            imageVector = if (expanded) {
+                                Icons.Rounded.ExpandLess
+                            } else {
+                                Icons.Rounded.ExpandMore
+                            },
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(24.dp)
+                        )
+                    }
+                }
+            },
+            modifier = Modifier
+                .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+                .padding(vertical = 4.dp),
+            colors = ListItemDefaults.colors(containerColor = Color.Transparent)
+        )
+    }
+}
+
+/** One activity under an expanded package group. */
+@Composable
+private fun ActivityRow(
+    item: ActivityItem,
+    config: ActionConfig,
+    isScreenOff: Boolean,
+    rootReady: Boolean,
+    onActionSelected: (String) -> Unit
+) {
+    val context = LocalContext.current
+    val requiresRoot = !item.exported && !rootReady
+    val disabled = isScreenOff || requiresRoot
+    val action = SettingsManager.activityAction(item.packageName, item.className, item.label)
+
+    Surface(
+        color = if (disabled)
+            MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.4f)
+        else MaterialTheme.colorScheme.surfaceContainerHighest,
+        shape = RoundedCornerShape(4.dp),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        ListItem(
+            headlineContent = {
+                Text(
+                    item.label,
+                    color = if (disabled)
+                        MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
+                    else MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            },
+            supportingContent = {
+                Text(
+                    text = if (requiresRoot) {
+                        "${item.className} · ${stringResource(R.string.requires_root)}"
+                    } else {
+                        item.className
+                    },
+                    color = if (disabled)
+                        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.38f)
+                    else MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodySmall,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            },
+            leadingContent = {
+                val bitmap = item.icon
+                if (bitmap != null) {
+                    Image(
+                        bitmap = bitmap,
+                        contentDescription = null,
+                        modifier = Modifier
+                            .size(40.dp)
+                            .then(if (disabled) Modifier.alpha(0.38f) else Modifier)
+                    )
+                } else {
+                    ActionIcon(
+                        action = action,
+                        modifier = Modifier.size(24.dp),
+                        tint = if (disabled)
+                            MaterialTheme.colorScheme.primary.copy(alpha = 0.38f)
+                        else MaterialTheme.colorScheme.primary
+                    )
+                }
+            },
+            modifier = Modifier
+                .clickable(enabled = !disabled) {
+                    SettingsManager.setAction(
+                        context,
+                        config.keyCode,
+                        config.state,
+                        config.type,
+                        action
+                    )
+                    onActionSelected(item.label)
+                }
+                .padding(vertical = 4.dp),
+            colors = ListItemDefaults.colors(containerColor = Color.Transparent)
+        )
     }
 }
 

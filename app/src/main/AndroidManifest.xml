@@ -21,6 +21,17 @@
     <uses-feature android:name="android.hardware.camera.flash" android:required="false" />
     <uses-feature android:name="android.hardware.telephony" android:required="false" />
 
+    <!--
+        The activity picker lists every activity of every installed app, the way dedicated activity
+        launchers do. Package visibility (Android 11+) hides everything the app cannot prove it
+        needs, and the <queries> block below only exposes apps with a launcher icon. Enumeration
+        needs the unrestricted view instead. MindControl requests no network permission and never
+        leaves the device.
+    -->
+    <uses-permission
+        android:name="android.permission.QUERY_ALL_PACKAGES"
+        tools:ignore="QueryAllPackagesPermission" />
+
     <queries>
         <package android:name="moe.shizuku.privileged.api" />
         <intent>

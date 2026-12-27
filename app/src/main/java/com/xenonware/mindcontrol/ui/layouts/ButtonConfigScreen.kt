@@ -528,12 +528,13 @@ fun MindControlActionSelector(
     val isWarning = !shellPermission && requiresShell
 
     val shortcutLabel = stringResource(R.string.tab_shortcuts)
+    val activitiesLabel = stringResource(R.string.tab_activities)
     val speedDialLabel = stringResource(R.string.speed_dial)
     val urlLabel = stringResource(R.string.url)
     val qrCodeLabel = stringResource(R.string.qr_code)
     val actionDisplayName = getActionDisplayName(action)
 
-    val displayAction = remember(action, actionDisplayName, shortcutLabel, speedDialLabel, urlLabel, qrCodeLabel) {
+    val displayAction = remember(action, actionDisplayName, shortcutLabel, activitiesLabel, speedDialLabel, urlLabel, qrCodeLabel) {
         if (action.startsWith(SettingsManager.PREFIX_APP)) {
             val pkg = action.removePrefix(SettingsManager.PREFIX_APP)
             try {
@@ -542,6 +543,8 @@ fun MindControlActionSelector(
             } catch (_: Exception) {
                 pkg
             }
+        } else if (action.startsWith(SettingsManager.PREFIX_ACTIVITY)) {
+            SettingsManager.parseActivityAction(action)?.label ?: activitiesLabel
         } else if (action.startsWith(SettingsManager.PREFIX_SHORTCUT)) {
             val parts = action.removePrefix(SettingsManager.PREFIX_SHORTCUT).split("||")
             parts.getOrNull(1) ?: shortcutLabel

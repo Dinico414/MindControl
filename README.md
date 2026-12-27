@@ -106,6 +106,9 @@ Generate a QR code on the fly from any button — great for sharing a link, phon
 ### 9. Instant Shortcuts From the Lock Screen
 A dedicated overlay activity lets a button trigger launch an app or shortcut directly from a locked / screen-off state, waking the screen, dismissing the keyguard and a black frame appears over the whole screen so there are no distractions for short actions.
 
+### 9b. Activity Launcher
+Besides whole apps, a button can be bound to a single **activity** of any installed app — settings sub-screens, share targets, playback screens and internal tools that the launcher never exposes. The *Activities* tab in the action picker lists every activity of every installed app with a search box. Activities that are not exported are shown too and flagged, but can only be started with **root** (the system filters them out for ordinary apps, Shizuku included).
+
 ### 10. Adaptive Theming & Dynamic Icons
 *   **Adaptive App Icons:** The launcher icon dynamically adapts to match your device casing (Black, White, Pink, Blue).
 *   **Device & Keyboard Palettes:** Theme both the main interface and physical keyboard mapper to match your hardware style.
@@ -128,7 +131,7 @@ A dedicated overlay activity lets a button trigger launch an app or shortcut dir
 | **Navigation & Scroll** | **Scroll Up/Down (Continuum)**, **Smooth Scroll Normal/Fast (Continuum)**, Copy, Cut, Paste, App Info, Google Search |
 | **Keyboard & Input** | Key Press / Letter (with Shift / Ctrl / Alt modifiers), **Arrow Up/Down/Left/Right**, Shift Hold, Shift Lock, Tab, Reverse Tab, Open Emoji Keyboard |
 | **Gamepad** | Profile 1, Profile 2, Profile 3 (see *Gamepad Mode*) |
-| **Custom & Shortcuts** | Launch App, Launch Custom Shortcut, Speed Dial, Open Custom URL, Show QR Code Dialog |
+| **Custom & Shortcuts** | Launch App, Launch Custom Shortcut, Launch Activity, Speed Dial, Open Custom URL, Show QR Code Dialog |
 
 </details>
 

@@ -135,10 +135,16 @@
     <string name="tab_actions">Aktionen</string>
     <string name="tab_apps">Apps</string>
     <string name="tab_shortcuts">Verknüpfungen</string>
+    <string name="tab_activities">Aktivitäten</string>
     <string name="tab_system">System</string>
     <string name="tab_media">Medien</string>
     <string name="tab_display">Display</string>
     <string name="no_shortcuts_found">Keine Apps mit Verknüpfungsunterstützung gefunden</string>
+    <string name="no_activities_found">Keine Aktivitäten gefunden</string>
+    <string name="search_activities_hint">Aktivitäten suchen …</string>
+    <string name="loading_activities">Aktivitäten werden geladen …</string>
+    <string name="wake_screen_activities_msg">Das Starten von Aktivitäten erfordert das Aufwecken des Bildschirms, was im „Bildschirm aus“-Modus deaktiviert ist.</string>
+    <string name="requires_root">Erfordert Root</string>
     <string name="wake_screen_apps_msg">Das Starten von Apps erfordert das Aufwecken des Bildschirms, was im „Bildschirm aus“-Modus deaktiviert ist.</string>
     <string name="wake_screen_shortcuts_msg">Verknüpfungen starten Aktivitäten, die den Bildschirm aufwecken.</string>
     <string name="screen_off_shortcut_overlay">Schwarzer Bildschirm für Bildschirm-aus-Verknüpfungen</string>

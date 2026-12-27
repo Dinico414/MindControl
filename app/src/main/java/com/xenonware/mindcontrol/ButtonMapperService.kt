@@ -1290,6 +1290,8 @@ class ButtonMapperService : AccessibilityService() {
             else -> {
                 if (finalAction.startsWith(SettingsManager.PREFIX_APP)) {
                     launchApp(finalAction.removePrefix(SettingsManager.PREFIX_APP))
+                } else if (finalAction.startsWith(SettingsManager.PREFIX_ACTIVITY)) {
+                    launchActivity(finalAction)
                 } else if (finalAction.startsWith(SettingsManager.PREFIX_SHORTCUT)) {
                     val shortcutData = finalAction.removePrefix(SettingsManager.PREFIX_SHORTCUT)
                     wakeUpScreenAndDismissAod()
@@ -2299,6 +2301,92 @@ class ButtonMapperService : AccessibilityService() {
             }
         }
         return false
+    }
+
+    /**
+     * Launches a single activity of another app, as listed by the activity picker.
+     *
+     * An exported activity is started through a plain [ComponentName] intent, exactly like a
+     * launcher shortcut would. A non-exported one cannot be started that way at all -- and, unlike
+     * a missing activity, Android does not throw for it: the start is simply filtered out during
+     * resolution and never reaches the target. So the export state is checked up front and a
+     * non-exported activity goes straight to the privileged `am start` path instead.
+     */
+    private fun launchActivity(action: String): Boolean {
+        val target = SettingsManager.parseActivityAction(action)
+        if (target == null) {
+            Log.e(tag, "Malformed activity action: $action")
+            return false
+        }
+        Log.d(tag, "Launching activity: ${target.packageName}/${target.className}")
+
+        // The picker only offers non-exported activities when root is granted; anything else is
+        // an action saved before that gate existed, or a component that has since been removed
+        // or made private.
+        if (!isActivityExported(target)) {
+            Log.d(tag, "Activity is not exported, using shell: ${target.className}")
+            return launchActivityViaShell(target)
+        }
+
+        return try {
+            startActivity(
+                Intent().apply {
+                    component = ComponentName(target.packageName, target.className)
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+            )
+            true
+        } catch (e: Exception) {
+            // The activity may have been removed or hidden by an app update, or the package may
+            // no longer be visible to us.
+            Log.e(tag, "Error launching activity $action", e)
+            false
+        }
+    }
+
+    /**
+     * Whether [target] is declared `exported`. Unknown components count as non-exported, which
+     * routes them to the shell path where the failure is reported plainly.
+     */
+    private fun isActivityExported(target: SettingsManager.ActivityTarget): Boolean = try {
+        val info = packageManager.getActivityInfo(
+            ComponentName(target.packageName, target.className),
+            PackageManager.ComponentInfoFlags.of(0)
+        )
+        info.exported
+    } catch (e: Exception) {
+        Log.d(tag, "Could not read activity info for ${target.className}: ${e.message}")
+        false
+    }
+
+    /**
+     * Starts an activity through a privileged shell: the only way into a non-exported one.
+     *
+     * `am start` needs the target component quoted because `` $ `` is legal in an activity class
+     * name (a nested settings screen, for example), which the shell would otherwise expand.
+     */
+    private fun launchActivityViaShell(target: SettingsManager.ActivityTarget): Boolean {
+        // Only uid 0 can start a component that is not exported: the Shizuku shell (uid 2000) is
+        // blocked by the same package-visibility check that blocks us. This matches the picker,
+        // which greys non-exported activities out until root is granted.
+        if (!ShellManager.isRootAvailable()) {
+            Log.w(tag, "Activity is not exported and no root shell is available: ${target.className}")
+            return false
+        }
+        val component = "${target.packageName}/${target.className}"
+        // runShellCommandBlocking() waits for the process to exit, so it must never run on the
+        // service's main thread.
+        Thread {
+            val output = ShellManager.runShellCommandBlocking("am start -n '$component'")
+            val failed = output.contains("Error", ignoreCase = true) ||
+                output.contains("Exception", ignoreCase = true)
+            if (failed) {
+                Log.e(tag, "am start failed for $component: $output")
+            } else {
+                Log.d(tag, "Activity started through shell: $component")
+            }
+        }.start()
+        return true
     }
 
     private fun wakeUpScreenAndDismissAod() {

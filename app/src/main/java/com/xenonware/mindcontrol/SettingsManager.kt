@@ -94,12 +94,48 @@ object SettingsManager {
     const val ACTION_VOLUME_DIALOG = "VOLUME_DIALOG"
 
     const val PREFIX_APP = "APP:"
+    const val PREFIX_ACTIVITY = "ACTIVITY:"
     const val PREFIX_SHORTCUT = "SHORTCUT:"
     const val PREFIX_SPEED_DIAL = "SPEED_DIAL:"
     const val PREFIX_URL = "URL:"
     const val PREFIX_QR_CODE = "QR_CODE:"
     const val PREFIX_CUSTOM_SIZE = "CUSTOM_SIZE:"
     const val PREFIX_CUSTOM_DENSITY = "CUSTOM_DENSITY:"
+
+    /**
+     * A single `<activity>` of another app, as listed by the activity picker.
+     *
+     * [className] is always fully qualified. [label] is only carried around so the list and the
+     * button-config screen can show a name without asking the package manager again.
+     */
+    data class ActivityTarget(val packageName: String, val className: String, val label: String)
+
+    /**
+     * Encodes an activity as an assignable action: `ACTIVITY:<pkg>/<class>||<label>`.
+     *
+     * Same shape the shortcut actions use: the component first, the human-readable name after a
+     * `||` separator so nothing has to be resolved at display time.
+     */
+    fun activityAction(packageName: String, className: String, label: String): String =
+        "$PREFIX_ACTIVITY$packageName/$className||$label"
+
+    /**
+     * Decodes an [PREFIX_ACTIVITY] action, or null when [action] is not one (or is malformed).
+     *
+     * A relative class name (`.Settings`) is expanded against the package, which keeps actions
+     * written by hand usable.
+     */
+    fun parseActivityAction(action: String): ActivityTarget? {
+        if (!action.startsWith(PREFIX_ACTIVITY)) return null
+        val parts = action.removePrefix(PREFIX_ACTIVITY).split("||", limit = 2)
+        val component = parts.getOrNull(0).orEmpty()
+        val slash = component.indexOf('/')
+        if (slash <= 0 || slash >= component.length - 1) return null
+        val pkg = component.substring(0, slash)
+        val rawClass = component.substring(slash + 1)
+        val className = if (rawClass.startsWith(".")) pkg + rawClass else rawClass
+        return ActivityTarget(pkg, className, parts.getOrNull(1)?.takeIf { it.isNotEmpty() } ?: className)
+    }
 
     // ── Keyboard actions ──────────────────────────────────────────────────
     const val ACTION_KEY_INPUT = "KEY_INPUT"

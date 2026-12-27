@@ -245,6 +245,9 @@ fun getActionDisplayName(action: String): String {
             if (spec != null) formatKeyInputDisplayName(spec.shift, spec.ctrl, spec.alt, spec.key)
             else stringResource(R.string.action_key_input)
         }
+        action.startsWith(SettingsManager.PREFIX_ACTIVITY) -> {
+            SettingsManager.parseActivityAction(action)?.label ?: stringResource(R.string.tab_activities)
+        }
         else -> action.split("_").joinToString(" ") { word ->
             word.lowercase().replaceFirstChar { if (it.isLowerCase()) it.titlecase() else it.toString() }
         }
@@ -278,6 +281,17 @@ fun ActionIcon(action: String, modifier: Modifier = Modifier, tint: Color = Loca
             remember(pkg) {
                 try {
                     context.packageManager.getApplicationIcon(pkg)
+                } catch (_: Exception) {
+                    Icons.Rounded.Apps
+                }
+            }
+        }
+        action.startsWith(SettingsManager.PREFIX_ACTIVITY) -> {
+            val pkg = SettingsManager.parseActivityAction(action)?.packageName
+            remember(pkg) {
+                try {
+                    if (pkg != null) context.packageManager.getApplicationIcon(pkg)
+                    else Icons.Rounded.Apps
                 } catch (_: Exception) {
                     Icons.Rounded.Apps
                 }
