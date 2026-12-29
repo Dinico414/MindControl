@@ -127,6 +127,9 @@ class ButtonMapperService : AccessibilityService() {
     private lateinit var cameraManager: CameraManager
     private lateinit var powerManager: PowerManager
     private var wakeLock: PowerManager.WakeLock? = null
+    private var conditionEvaluator: ConditionEvaluator? = null
+    private fun conditionMatches(type: ConditionType): Boolean =
+        conditionEvaluator?.evaluate(type) ?: false
 
     private val keyboardKeyCodes = SettingsManager.keyboardKeyCodes
 
@@ -193,8 +196,12 @@ class ButtonMapperService : AccessibilityService() {
         } else {
             allPressTypes
         }
-        return types.any {
-            SettingsManager.getAction(this, keyCode, state, it) != SettingsManager.ACTION_DEFAULT
+        val condition = Conditions.getCondition(this, keyCode, state)
+        val ifState = SettingsManager.ifStateOf(state)
+        return types.any { type ->
+            SettingsManager.getAction(this, keyCode, state, type) != SettingsManager.ACTION_DEFAULT ||
+                (condition != null && conditionMatches(condition) &&
+                    SettingsManager.getAction(this, keyCode, ifState, type) != SettingsManager.ACTION_DEFAULT)
         }
     }
 
@@ -250,8 +257,15 @@ class ButtonMapperService : AccessibilityService() {
     }
 
     private val cameraCallback = object : CameraManager.AvailabilityCallback() {
-        override fun onCameraAvailable(cameraId: String) { isCameraInUse = false }
-        override fun onCameraUnavailable(cameraId: String) { isCameraInUse = true }
+        override fun onCameraAvailable(cameraId: String) {
+            isCameraInUse = false
+            ButtonState.setCameraInUse(false)
+        }
+
+        override fun onCameraUnavailable(cameraId: String) {
+            isCameraInUse = true
+            ButtonState.setCameraInUse(true)
+        }
     }
 
     @SuppressLint("WakelockTimeout")
@@ -278,6 +292,8 @@ class ButtonMapperService : AccessibilityService() {
         audioManager = getSystemService(AUDIO_SERVICE) as AudioManager
         powerManager = getSystemService(POWER_SERVICE) as PowerManager
         cameraManager.registerAvailabilityCallback(cameraCallback, handler)
+
+        conditionEvaluator = ConditionEvaluator(this).also { it.register() }
 
         wakeLock = powerManager.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "MindControl:KeyCaptureLock")
         wakeLock?.acquire()
@@ -415,6 +431,7 @@ class ButtonMapperService : AccessibilityService() {
                     if (pkg != lastPackageName) {
                         previousPackageName = lastPackageName
                         lastPackageName = pkg
+                        ButtonState.setForegroundPackage(pkg)
                         Log.d(tag, "App Track: Current=$lastPackageName, Previous=$previousPackageName")
                         gamepadHandler.post { syncGamepadForForegroundApp() }
                     }
@@ -471,6 +488,7 @@ class ButtonMapperService : AccessibilityService() {
     override fun onKeyEvent(event: KeyEvent): Boolean {
         val keyCode = event.keyCode
         val isDown = event.action == KeyEvent.ACTION_DOWN
+        ButtonState.setMetaState(event.metaState)
 
         if (isOwnInjectedKey(event)) return false
 
@@ -1013,7 +1031,7 @@ class ButtonMapperService : AccessibilityService() {
     private fun startContinuousAction(keyCode: Int, state: String, type: String) {
         stopContinuousAction(keyCode)
 
-        val action = SettingsManager.getEffectiveAction(this, keyCode, state, type)
+        val action = resolvedAction(keyCode, state, type)
 
         val volumePanelDefault = SettingsManager.isDefaultWhenVolumeVisible(this) &&
                 isVolumePanelVisibleState && (keyCode == 24 || keyCode == 25)
@@ -1055,8 +1073,11 @@ class ButtonMapperService : AccessibilityService() {
         continuousActionTask.remove(keyCode)?.let { handler.removeCallbacks(it) }
     }
 
+    private fun resolvedAction(keyCode: Int, state: String, type: String): String =
+        SettingsManager.getResolvedAction(this, keyCode, state, type) { type -> conditionMatches(type) }
+
     private fun performAction(keyCode: Int, state: String, type: String) {
-        val action = SettingsManager.getEffectiveAction(this, keyCode, state, type)
+        val action = resolvedAction(keyCode, state, type)
         Log.i(tag, ">>>> EXECUTING: $action [Key: $keyCode, State: $state, Type: $type, Interactive: ${powerManager.isInteractive}] <<<<")
 
         var finalAction = if (SettingsManager.isDefaultWhenVolumeVisible(this) &&
@@ -1512,6 +1533,7 @@ class ButtonMapperService : AccessibilityService() {
             if (!gamepadActive) {
                 if (ShellManager.startGamepad()) {
                     gamepadActive = true
+                    ButtonState.setGamepadActive(true)
                     attachRumbleListener()
                     showGamepadNotification(foreground)
                     Log.i(tag, "Gamepad started manually")
@@ -1538,6 +1560,7 @@ class ButtonMapperService : AccessibilityService() {
             shouldBeActive && !gamepadActive -> {
                 if (ShellManager.startGamepad()) {
                     gamepadActive = true
+                    ButtonState.setGamepadActive(true)
                     attachRumbleListener()
                     showGamepadNotification(foreground)
                     Log.i(tag, "Gamepad mode active for $foreground")
@@ -1548,6 +1571,7 @@ class ButtonMapperService : AccessibilityService() {
             !shouldBeActive && gamepadActive -> {
                 ShellManager.stopGamepad()
                 gamepadActive = false
+                ButtonState.setGamepadActive(false)
                 hideGamepadNotification()
                 Log.i(tag, "Gamepad mode left, controller removed")
             }
@@ -1944,6 +1968,7 @@ class ButtonMapperService : AccessibilityService() {
             val cameraId = cameraManager.cameraIdList[0]
             isFlashlightOn = !isFlashlightOn
             cameraManager.setTorchMode(cameraId, isFlashlightOn)
+            ButtonState.setTorchOn(isFlashlightOn)
         } catch (e: Exception) {
             Log.e(tag, "Flashlight error", e)
         }
@@ -2735,6 +2760,8 @@ class ButtonMapperService : AccessibilityService() {
         super.onDestroy()
         keyToast?.cancel()
         cameraManager.unregisterAvailabilityCallback(cameraCallback)
+        conditionEvaluator?.unregister()
+        conditionEvaluator = null
         wakeLock?.let { if (it.isHeld) it.release() }
         Shizuku.removeBinderReceivedListener(binderListener)
         Shizuku.removeRequestPermissionResultListener(permissionListener)
@@ -2743,6 +2770,7 @@ class ButtonMapperService : AccessibilityService() {
         gamepadHandler.removeCallbacks(gamepadWatchdog)
         ShellManager.stopGamepad()
         gamepadActive = false
+        ButtonState.setGamepadActive(false)
         ShellManager.setRumbleListener(null)
         hideGamepadNotification()
         ShellManager.stopVirtualDpad()

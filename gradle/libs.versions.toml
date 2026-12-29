@@ -14,10 +14,10 @@ foundation = "1.13.1"
 zxing = "3.6.0"
 
 #XenonCommons
-xenonCommons = "4.3"
+xenonCommons = "4.5"
 
 #noinspection UnusedVersionCatalogEntry
-featureDrop ="2"
+featureDrop ="3"
 
 
 [libraries]

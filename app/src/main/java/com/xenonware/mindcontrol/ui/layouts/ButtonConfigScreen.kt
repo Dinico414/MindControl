@@ -1,6 +1,7 @@
 package com.xenonware.mindcontrol.ui.layouts
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -46,6 +47,8 @@ import com.xenon.mylibrary.ActivityScreen
 import com.xenon.mylibrary.res.XenonDialog
 import com.xenon.mylibrary.values.ExtraLargerCornerRadius
 import com.xenon.mylibrary.values.SmallestCornerRadius
+import com.xenonware.mindcontrol.ConditionType
+import com.xenonware.mindcontrol.Conditions
 import com.xenonware.mindcontrol.PermissionStatus
 import com.xenonware.mindcontrol.R
 import com.xenonware.mindcontrol.SettingsManager
@@ -78,6 +81,14 @@ fun ButtonConfigScreen(
     val context = LocalContext.current
     var showDisabledDialog by rememberSaveable { mutableStateOf(false) }
     var showFocusWarningDialog by rememberSaveable { mutableStateOf(false) }
+
+    // Per-state "if" rule. Feature drop 4 gates the whole thing.
+    val ifAvailable = Conditions.isAvailable
+    val stateStr = if (isScreenOff) SettingsManager.STATE_OFF else SettingsManager.STATE_ON
+    var showConditionPicker by remember { mutableStateOf(false) }
+    var condition by remember(keyCode, stateStr) {
+        mutableStateOf(Conditions.getCondition(context, keyCode, stateStr))
+    }
 
     val overrideScreenOff = remember { SettingsManager.isOverrideScreenOffEnabled(context) }
     val isVolumeButton = keyCode == 24 || keyCode == 25
@@ -157,7 +168,7 @@ fun ButtonConfigScreen(
             expandable = false,
             contentModifier = Modifier.fillMaxSize(),
             content = { paddingValues ->
-                val stateStr = if (isScreenOff) "OFF" else "ON"
+                val stateLabel = stringResource(if (isScreenOff) R.string.screen_off else R.string.screen_on)
 
                 // Better Shift (Shift keys only): Single press + Hold, fixed, overrides locked on
                 val isShiftKey = SettingsManager.isShiftKey(keyCode)
@@ -433,6 +444,24 @@ fun ButtonConfigScreen(
                             }
                         }
 
+                        if (ifAvailable) {
+                            item {
+                                ConditionBlock(
+                                    condition = condition,
+                                    stateLabel = stateLabel,
+                                    onPickClick = { showConditionPicker = true }
+                                )
+                            }
+                            if (condition != null) {
+                                item {
+                                    ActionSectionLabel(
+                                        title = stringResource(R.string.if_actions),
+                                        description = stringResource(R.string.if_actions_desc)
+                                    )
+                                }
+                            }
+                        }
+
                         items(pressTypes.size) { index ->
                             val type = pressTypes[index]
                             val shape = when {
@@ -457,7 +486,9 @@ fun ButtonConfigScreen(
                                 shape = shape,
                                 modifier = Modifier.fillMaxWidth()
                             ) {
-                                MindControlActionSelector(keyCode, stateStr, type, onSelectAction, locked = betterShift, shellPermission = shellPermission)
+                                val bucket = if (ifAvailable && condition != null)
+                                    SettingsManager.ifStateOf(stateStr) else stateStr
+                                MindControlActionSelector(keyCode, bucket, type, onSelectAction, locked = betterShift, shellPermission = shellPermission)
                             }
                         }
 
@@ -489,7 +520,79 @@ fun ButtonConfigScreen(
                                     shape = shape,
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
+                                    val bucket = if (ifAvailable && condition != null)
+                                        SettingsManager.ifStateOf(stateStr) else stateStr
+                                    MindControlActionSelector(keyCode, bucket, type, onSelectAction, locked = betterShift, shellPermission = shellPermission)
+                                }
+                            }
+                        }
+
+                        // ── "else" branch: the normal actions for this screen state ──
+                        if (ifAvailable && condition != null) {
+                            item {
+                                Spacer(modifier = Modifier.height(14.dp))
+                                ActionSectionLabel(
+                                    title = stringResource(R.string.else_actions),
+                                    description = stringResource(R.string.else_actions_desc)
+                                )
+                            }
+                            items(pressTypes.size) { index ->
+                                val type = pressTypes[index]
+                                val shape = when {
+                                    pressTypes.size == 1 -> RoundedCornerShape(ExtraLargerCornerRadius)
+                                    index == 0 -> RoundedCornerShape(
+                                        topStart = ExtraLargerCornerRadius,
+                                        topEnd = ExtraLargerCornerRadius,
+                                        bottomStart = SmallestCornerRadius,
+                                        bottomEnd = SmallestCornerRadius
+                                    )
+                                    index == pressTypes.size - 1 -> RoundedCornerShape(
+                                        topStart = SmallestCornerRadius,
+                                        topEnd = SmallestCornerRadius,
+                                        bottomStart = ExtraLargerCornerRadius,
+                                        bottomEnd = ExtraLargerCornerRadius
+                                    )
+                                    else -> RoundedCornerShape(SmallestCornerRadius)
+                                }
+
+                                Surface(
+                                    color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                                    shape = shape,
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
                                     MindControlActionSelector(keyCode, stateStr, type, onSelectAction, locked = betterShift, shellPermission = shellPermission)
+                                }
+                            }
+                            if (holdTypes.isNotEmpty()) {
+                                item {
+                                    Spacer(modifier = Modifier.height(14.dp))
+                                }
+                                items(holdTypes.size) { index ->
+                                    val type = holdTypes[index]
+                                    val shape = when {
+                                        holdTypes.size == 1 -> RoundedCornerShape(ExtraLargerCornerRadius)
+                                        index == 0 -> RoundedCornerShape(
+                                            topStart = ExtraLargerCornerRadius,
+                                            topEnd = ExtraLargerCornerRadius,
+                                            bottomStart = SmallestCornerRadius,
+                                            bottomEnd = SmallestCornerRadius
+                                        )
+                                        index == holdTypes.size - 1 -> RoundedCornerShape(
+                                            topStart = SmallestCornerRadius,
+                                            topEnd = SmallestCornerRadius,
+                                            bottomStart = ExtraLargerCornerRadius,
+                                            bottomEnd = ExtraLargerCornerRadius
+                                        )
+                                        else -> RoundedCornerShape(SmallestCornerRadius)
+                                    }
+
+                                    Surface(
+                                        color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                                        shape = shape,
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        MindControlActionSelector(keyCode, stateStr, type, onSelectAction, locked = betterShift, shellPermission = shellPermission)
+                                    }
                                 }
                             }
                         }
@@ -497,11 +600,111 @@ fun ButtonConfigScreen(
                 }
             }
         )
+
+        if (showConditionPicker) {
+            ConditionPickerDialog(
+                selected = condition,
+                onSelect = { picked ->
+                    condition = picked
+                    Conditions.setCondition(context, keyCode, stateStr, picked)
+                    showConditionPicker = false
+                },
+                onDismissRequest = { showConditionPicker = false }
+            )
+        }
     }
 }
 
 private val YellowContainer = Color(0xFFFFF8E1)
 private val YellowContent = Color(0xFF9A6B00)
+
+@Composable
+private fun ConditionBlock(
+    condition: ConditionType?,
+    stateLabel: String,
+    onPickClick: () -> Unit,
+) {
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceContainerHighest,
+        shape = RoundedCornerShape(ExtraLargerCornerRadius),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(bottom = 14.dp)
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(onClick = onPickClick)
+                    .padding(horizontal = 16.dp, vertical = 12.dp)
+            ) {
+                if (condition != null) {
+                    Icon(
+                        imageVector = conditionIcon(condition),
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(24.dp)
+                    )
+                    Spacer(modifier = Modifier.width(14.dp))
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = condition?.let { conditionLabel(it) }
+                            ?: stringResource(R.string.if_condition_none),
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = if (condition != null) MaterialTheme.colorScheme.primary
+                        else MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = condition?.let { conditionDescription(it) }
+                            ?: stringResource(R.string.if_condition_none_desc),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    if (condition != null) {
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = stringResource(R.string.if_condition_active_desc, stateLabel),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = stringResource(R.string.change_action),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.primary
+                )
+            }
+
+        }
+    }
+}
+
+@Composable
+private fun ActionSectionLabel(title: String, description: String) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 4.dp, bottom = 6.dp, start = 4.dp, end = 4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleSmall,
+            color = MaterialTheme.colorScheme.onSurface,
+            textAlign = TextAlign.Center
+        )
+        Text(
+            text = description,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center
+        )
+    }
+}
 
 @Composable
 fun MindControlActionSelector(
@@ -518,7 +721,6 @@ fun MindControlActionSelector(
     val rootStatus by ShellManager.rootStatus.collectAsState()
     val shizukuInstalled = remember(context) { ShellManager.isShizukuInstalled(context) }
 
-    // Locked (Better Shift): show the fixed action that really runs, not what's stored
     val action = remember(keyCode, state, type, locked) {
         if (locked) SettingsManager.getEffectiveAction(context, keyCode, state, type)
         else SettingsManager.getAction(context, keyCode, state, type)
@@ -562,7 +764,7 @@ fun MindControlActionSelector(
     val displayType = getTypeDisplayName(type)
 
     if (showWarningDialog) {
-        val (fixButtonText, onFixClick) = when {
+        val [fixButtonText, onFixClick] = when {
             rootStatus != PermissionStatus.UNAVAILABLE && rootStatus != PermissionStatus.GRANTED -> {
                 stringResource(R.string.grant_root) to { ShellManager.requestRoot() }
             }

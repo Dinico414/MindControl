@@ -135,7 +135,7 @@ fun ActionSelectionScreen(
     )
     val pagerState = rememberPagerState(pageCount = { tabs.size })
     val scope = rememberCoroutineScope()
-    val isScreenOff = config.state == "OFF"
+    val isScreenOff = SettingsManager.baseStateOf(config.state) == SettingsManager.STATE_OFF
     var shellReady by remember { mutableStateOf(false) }
     var rootReady by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {

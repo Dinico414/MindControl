@@ -489,6 +489,8 @@ object SettingsManager {
 
     private const val FD = BuildConfig.FEATURE_DROP
     private val fdInt = FD.toIntOrNull() ?: 0
+
+    fun isFeatureDropAtLeast(level: Int): Boolean = fdInt >= level
     enum class AodStyle(val minFd: Int = 0) {
         TEXT,
         CONCENTRIC,
@@ -515,7 +517,7 @@ object SettingsManager {
     @Volatile
     private var cachedPrefs: SharedPreferences? = null
 
-    private fun prefs(context: Context): SharedPreferences {
+    internal fun prefs(context: Context): SharedPreferences {
         cachedPrefs?.let { return it }
         synchronized(this) {
             cachedPrefs?.let { return it }
@@ -577,6 +579,33 @@ object SettingsManager {
             "HOLD" -> ACTION_SHIFT_LOCK
             else -> ACTION_NONE
         }
+    }
+
+    // ── Per-state "if" conditions ───────────────────────────────────────
+
+    const val STATE_ON = "ON"
+    const val STATE_OFF = "OFF"
+
+    const val STATE_IF_SUFFIX = "_IF"
+
+    fun ifStateOf(state: String): String = state + STATE_IF_SUFFIX
+
+    fun baseStateOf(state: String): String = state.removeSuffix(STATE_IF_SUFFIX)
+    
+    fun getResolvedAction(
+        context: Context,
+        keyCode: Int,
+        state: String,
+        type: String,
+        matches: (ConditionType) -> Boolean,
+    ): String {
+        if (isBetterShiftKey(context, keyCode)) return getEffectiveAction(context, keyCode, state, type)
+
+        val condition = Conditions.getCondition(context, keyCode, state)
+        if (condition != null && matches(condition)) {
+            return getAction(context, keyCode, ifStateOf(state), type)
+        }
+        return getAction(context, keyCode, state, type)
     }
 
     fun getAction(context: Context, keyCode: Int, state: String, type: String): String {
