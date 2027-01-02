@@ -289,6 +289,7 @@
     <string name="aod_charging">Lädt</string>
     <string name="aod_media_controls">Mediensteuerung anzeigen</string>
     <string name="aod_wallpaper_background">Hintergrundbild</string>
+    <string name="glass_mode">Glasmodus</string>
 
     <string name="root_available">Root verfügbar – Tippen zum Erlauben</string>
     <string name="root_denied">Root verweigert – Tippen zum Wiederholen oder im Root-Manager erlauben</string>
@@ -300,6 +301,9 @@
     <string name="style_track">Spur</string>
     <string name="style_digital_abstract">Digital Abstrakt</string>
     <string name="style_cubes">Würfel</string>
+    <string name="style_rings">Ringe</string>
+    <string name="style_ressence">Ressence</string>
+    <string name="style_simple_ring">Einfacher Ring</string>
     <string name="style_text">Textuhr</string>
 
     <!-- Clock Options -->
@@ -315,9 +319,28 @@
     <string name="substyle_classic">Klassisch</string>
     <string name="substyle_planets">Planeten</string>
     <string name="substyle_abstract">Abstrakt</string>
+    <string name="substyle_simple">Schlicht</string>
+    <string name="substyle_stretch">Gezogen</string>
+    <string name="substyle_square">Quadrat</string>
+    <string name="substyle_simple_ring">Einfacher Ring</string>
+    <string name="substyle_morph">Morph</string>
+    <string name="square_mode">Quadratuhr-Modus</string>
+    <string name="square_mode_analog">Analog</string>
+    <string name="square_mode_digital">Digital</string>
+    <string name="morph_mode">Morph-Uhrmodus</string>
+    <string name="morph_mode_analog">Analog</string>
+    <string name="morph_mode_digital">Digital</string>
     <string name="font_customization">Schriftart anpassen</string>
     <string name="font_family">Schriftfamilie</string>
     <string name="font_quicksand">Quicksand</string>
+    <string name="font_roboto_flex">Roboto Flex</string>
+    <string name="flex_axis_width">Breite</string>
+    <string name="flex_axis_grade">Stärke</string>
+    <string name="flex_axis_optical_size">Optische Größe</string>
+    <string name="flex_axis_thick_stroke">Dicker Strich</string>
+    <string name="flex_axis_thin_stroke">Dünner Strich</string>
+    <string name="flex_axis_counter_width">Innenbreite</string>
+    <string name="flex_axis_figure_height">Ziffernhöhe</string>
     <string name="font_sans_serif">Sans-Serif</string>
     <string name="font_serif">Serif</string>
     <string name="font_monospace">Monospace</string>

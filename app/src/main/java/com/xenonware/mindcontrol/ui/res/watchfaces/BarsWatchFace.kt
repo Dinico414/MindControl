@@ -1,7 +1,6 @@
 package com.xenonware.mindcontrol.ui.res.watchfaces
 
 import android.service.notification.StatusBarNotification
-import android.text.format.DateFormat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
@@ -54,7 +53,7 @@ fun BarsAodStyle(
         animatedTextAlpha = animatedTextAlpha,
         offsetY = offsetY,
         isMediaEnabled = isMediaEnabled,
-        watchFace = { BarsWatchFace(isActive = isActive) }
+        watchFace = { GlassWatch { BarsWatchFace(isActive = isActive) } }
     )
 }
 
@@ -62,7 +61,7 @@ fun BarsAodStyle(
 fun BarsWatchFace(isActive: Boolean) {
     val textMeasurer = rememberTextMeasurer()
     val context = LocalContext.current
-    val is24Hour = DateFormat.is24HourFormat(context)
+    val is24Hour = is24HourClock(context)
     val localDensity = LocalDensity.current
 
     val animatedAlpha by animateFloatAsState(
@@ -71,10 +70,11 @@ fun BarsWatchFace(isActive: Boolean) {
         label = "alpha"
     )
 
-    var time by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    var time by remember { mutableLongStateOf(watchNow()) }
     LaunchedEffect(isActive) {
+        if (previewTimeMillis != null) return@LaunchedEffect
         while (true) {
-            time = System.currentTimeMillis()
+            time = watchNow()
             if (isActive) delay(16.milliseconds) else delay(1000.milliseconds)
         }
     }

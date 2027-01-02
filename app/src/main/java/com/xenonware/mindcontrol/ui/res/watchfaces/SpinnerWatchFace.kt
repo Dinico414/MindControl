@@ -46,7 +46,7 @@ fun SpinnerAodStyle(
         animatedTextAlpha = animatedTextAlpha,
         offsetY = offsetY,
         isMediaEnabled = isMediaEnabled,
-        watchFace = { SpinnerWatchFace(isActive = isActive) }
+        watchFace = { GlassWatch { SpinnerWatchFace(isActive = isActive) } }
     )
 }
 
@@ -58,10 +58,11 @@ fun SpinnerWatchFace(isActive: Boolean) {
         label = "alpha"
     )
 
-    var time by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    var time by remember { mutableLongStateOf(watchNow()) }
     LaunchedEffect(isActive) {
+        if (previewTimeMillis != null) return@LaunchedEffect
         while (true) {
-            time = System.currentTimeMillis()
+            time = watchNow()
             if (isActive) delay(16.milliseconds) else delay(1000.milliseconds)
         }
     }

@@ -6,6 +6,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -17,6 +18,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalContext
 import com.xenonware.mindcontrol.MediaInfo
 import com.xenonware.mindcontrol.ui.res.UnifiedAodStyle
 import kotlinx.coroutines.delay
@@ -45,22 +47,27 @@ fun PlanetsAodStyle(
         animatedTextAlpha = animatedTextAlpha,
         offsetY = offsetY,
         isMediaEnabled = isMediaEnabled,
-        watchFace = { PlanetsWatchFace(isActive = isActive) }
+        watchFace = { GlassWatch { PlanetsWatchFace(isActive = isActive) } }
     )
 }
 
 @Composable
 fun PlanetsWatchFace(isActive: Boolean) {
+    val context = LocalContext.current
+    val scheme = remember(context) { dynamicDarkColorScheme(context) }
+    val secondColor = scheme.primary
+
     val animatedAlpha by animateFloatAsState(
         targetValue = if (isActive) 1f else 0.7f,
         animationSpec = tween(500),
         label = "alpha"
     )
 
-    var time by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    var time by remember { mutableLongStateOf(watchNow()) }
     LaunchedEffect(isActive) {
+        if (previewTimeMillis != null) return@LaunchedEffect
         while (true) {
-            time = System.currentTimeMillis()
+            time = watchNow()
             if (isActive) delay(16.milliseconds) else delay(1000.milliseconds)
         }
     }
@@ -129,7 +136,7 @@ fun PlanetsWatchFace(isActive: Boolean) {
         val hPlanetY = cy + rHour * sin(hourRad).toFloat()
         drawCircle(
             color = Color.White,
-            radius = r * 0.06f,
+            radius = r * 0.12f,
             center = Offset(hPlanetX, hPlanetY)
         )
 
@@ -138,7 +145,7 @@ fun PlanetsWatchFace(isActive: Boolean) {
         val mPlanetY = cy + rMinute * sin(minuteRad).toFloat()
         drawCircle(
             color = Color.White.copy(alpha = 0.9f),
-            radius = r * 0.045f,
+            radius = r * 0.09f,
             center = Offset(mPlanetX, mPlanetY)
         )
 
@@ -149,8 +156,8 @@ fun PlanetsWatchFace(isActive: Boolean) {
             val sPlanetX = cx + rSecond * cos(secondRad).toFloat()
             val sPlanetY = cy + rSecond * sin(secondRad).toFloat()
             drawCircle(
-                color = Color.Red,
-                radius = r * 0.03f,
+                color = secondColor,
+                radius = r * 0.06f,
                 center = Offset(sPlanetX, sPlanetY)
             )
         }

@@ -1,5 +1,7 @@
 package com.xenonware.mindcontrol.ui.layouts
 
+import com.xenonware.mindcontrol.ui.res.hazeDialogProperties
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -110,7 +112,7 @@ fun ButtonConfigScreen(
     themeWrapper {
         if (showDisabledDialog) {
             XenonDialog(
-                properties = DialogProperties(usePlatformDefaultWidth = true),
+                properties = hazeDialogProperties(),
                 onDismissRequest = { showDisabledDialog = false },
                 title = stringResource(R.string.notice),
                 confirmButtonText = stringResource(R.string.ok),
@@ -129,7 +131,7 @@ fun ButtonConfigScreen(
         }
         if (showFocusWarningDialog) {
             XenonDialog(
-                properties = DialogProperties(usePlatformDefaultWidth = true),
+                properties = hazeDialogProperties(),
                 onDismissRequest = { showFocusWarningDialog = false },
                 title = stringResource(R.string.warning),
                 confirmButtonText = stringResource(R.string.i_understand),
@@ -777,7 +779,7 @@ fun MindControlActionSelector(
         }
 
         XenonDialog(
-            properties = DialogProperties(usePlatformDefaultWidth = true),
+            properties = hazeDialogProperties(),
             onDismissRequest = { showWarningDialog = false },
             title = stringResource(R.string.permission_required_title),
             confirmButtonText = fixButtonText,

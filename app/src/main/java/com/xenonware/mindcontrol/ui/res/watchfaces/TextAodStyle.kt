@@ -11,8 +11,28 @@ import com.xenonware.mindcontrol.MediaInfo
 import com.xenonware.mindcontrol.SettingsManager
 import com.xenonware.mindcontrol.ui.res.UnifiedAodStyle
 
-fun getComposeFontFamily(key: String): FontFamily {
+fun getComposeFontFamily(
+    key: String,
+    weight: Int = 400,
+    flexWidth: Int = SettingsManager.FLEX_WIDTH_DEFAULT,
+    flexGrade: Int = SettingsManager.FLEX_GRADE_DEFAULT,
+    flexOpticalSize: Int = SettingsManager.FLEX_OPSZ_DEFAULT,
+    flexThickStroke: Int = SettingsManager.FLEX_XOPQ_DEFAULT,
+    flexThinStroke: Int = SettingsManager.FLEX_YOPQ_DEFAULT,
+    flexCounterWidth: Int = SettingsManager.FLEX_XTRA_DEFAULT,
+    flexFigureHeight: Int = SettingsManager.FLEX_YTFI_DEFAULT,
+): FontFamily {
     return when (key) {
+        "ROBOTO_FLEX" -> flexFontFamily(
+            weight = weight,
+            width = flexWidth.toFloat(),
+            grade = flexGrade,
+            opticalSize = flexOpticalSize,
+            thickStroke = flexThickStroke,
+            thinStroke = flexThinStroke,
+            counterWidth = flexCounterWidth,
+            figureHeight = flexFigureHeight,
+        )
         "QUICKSAND" -> QuicksandTitleVariable
         "SANS_SERIF" -> FontFamily.SansSerif
         "SERIF" -> FontFamily.Serif
@@ -36,7 +56,14 @@ fun TextAodStyle(
     overrideSubstyle: SettingsManager.TextClockSubstyle? = null,
     overrideFontFamilyKey: String? = null,
     overrideFontWeightInt: Int? = null,
-    overrideIsItalic: Boolean? = null
+    overrideIsItalic: Boolean? = null,
+    overrideFlexWidth: Int? = null,
+    overrideFlexGrade: Int? = null,
+    overrideFlexOpticalSize: Int? = null,
+    overrideFlexThickStroke: Int? = null,
+    overrideFlexThinStroke: Int? = null,
+    overrideFlexCounterWidth: Int? = null,
+    overrideFlexFigureHeight: Int? = null
 ) {
     UnifiedAodStyle(
         isActive = isActive,
@@ -48,14 +75,23 @@ fun TextAodStyle(
         offsetY = offsetY,
         isMediaEnabled = isMediaEnabled,
         watchFace = {
-            TextWatchFace(
-                isActive = isActive,
-                overrideLayout = overrideLayout,
-                overrideSubstyle = overrideSubstyle,
-                overrideFontFamilyKey = overrideFontFamilyKey,
-                overrideFontWeightInt = overrideFontWeightInt,
-                overrideIsItalic = overrideIsItalic
-            )
+            GlassWatch {
+                TextWatchFace(
+                    isActive = isActive,
+                    overrideLayout = overrideLayout,
+                    overrideSubstyle = overrideSubstyle,
+                    overrideFontFamilyKey = overrideFontFamilyKey,
+                    overrideFontWeightInt = overrideFontWeightInt,
+                    overrideIsItalic = overrideIsItalic,
+                    overrideFlexWidth = overrideFlexWidth,
+                    overrideFlexGrade = overrideFlexGrade,
+                    overrideFlexOpticalSize = overrideFlexOpticalSize,
+                    overrideFlexThickStroke = overrideFlexThickStroke,
+                    overrideFlexThinStroke = overrideFlexThinStroke,
+                    overrideFlexCounterWidth = overrideFlexCounterWidth,
+                    overrideFlexFigureHeight = overrideFlexFigureHeight
+                )
+            }
         }
     )
 }
@@ -67,7 +103,14 @@ fun TextWatchFace(
     overrideSubstyle: SettingsManager.TextClockSubstyle? = null,
     overrideFontFamilyKey: String? = null,
     overrideFontWeightInt: Int? = null,
-    overrideIsItalic: Boolean? = null
+    overrideIsItalic: Boolean? = null,
+    overrideFlexWidth: Int? = null,
+    overrideFlexGrade: Int? = null,
+    overrideFlexOpticalSize: Int? = null,
+    overrideFlexThickStroke: Int? = null,
+    overrideFlexThinStroke: Int? = null,
+    overrideFlexCounterWidth: Int? = null,
+    overrideFlexFigureHeight: Int? = null
 ) {
     val context = LocalContext.current
     val layout = overrideLayout ?: SettingsManager.getTextClockLayout(context)
@@ -76,7 +119,26 @@ fun TextWatchFace(
     val weightInt = overrideFontWeightInt ?: SettingsManager.getTextClockFontWeight(context)
     val isItalic = overrideIsItalic ?: SettingsManager.isTextClockItalic(context)
 
-    val fontFamily = getComposeFontFamily(familyKey)
+    // Roboto Flex variation axes (only used when the Roboto Flex family is selected).
+    val flexWidth = overrideFlexWidth ?: SettingsManager.getTextClockFlexWidth(context)
+    val flexGrade = overrideFlexGrade ?: SettingsManager.getTextClockFlexGrade(context)
+    val flexOpsz = overrideFlexOpticalSize ?: SettingsManager.getTextClockFlexOpticalSize(context)
+    val flexXopq = overrideFlexThickStroke ?: SettingsManager.getTextClockFlexThickStroke(context)
+    val flexYopq = overrideFlexThinStroke ?: SettingsManager.getTextClockFlexThinStroke(context)
+    val flexXtra = overrideFlexCounterWidth ?: SettingsManager.getTextClockFlexCounterWidth(context)
+    val flexYtfi = overrideFlexFigureHeight ?: SettingsManager.getTextClockFlexFigureHeight(context)
+
+    val fontFamily = getComposeFontFamily(
+        key = familyKey,
+        weight = weightInt,
+        flexWidth = flexWidth,
+        flexGrade = flexGrade,
+        flexOpticalSize = flexOpsz,
+        flexThickStroke = flexXopq,
+        flexThinStroke = flexYopq,
+        flexCounterWidth = flexXtra,
+        flexFigureHeight = flexYtfi,
+    )
     val fontWeight = FontWeight(weightInt)
     val fontStyle = if (isItalic) FontStyle.Italic else FontStyle.Normal
 

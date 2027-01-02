@@ -1,5 +1,7 @@
 package com.xenonware.mindcontrol.ui.layouts
 
+import com.xenonware.mindcontrol.ui.res.hazeDialogProperties
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -144,7 +146,7 @@ fun ConditionPickerDialog(
 ) {
     XenonDialog(
         onDismissRequest = onDismissRequest,
-        properties = DialogProperties(usePlatformDefaultWidth = true),
+        properties = hazeDialogProperties(),
         title = stringResource(R.string.if_select_condition_title),
         contentManagesScrolling = false,
         content = {

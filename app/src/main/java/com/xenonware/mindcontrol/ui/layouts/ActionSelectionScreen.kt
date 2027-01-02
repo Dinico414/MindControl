@@ -1,5 +1,7 @@
 package com.xenonware.mindcontrol.ui.layouts
 
+import com.xenonware.mindcontrol.ui.res.hazeDialogProperties
+
 import android.app.Activity
 import android.content.ComponentName
 import android.content.Intent
@@ -1078,7 +1080,7 @@ fun DisplayTab(
         } else null
 
         XenonDialog(
-            properties = DialogProperties(usePlatformDefaultWidth = true),
+            properties = hazeDialogProperties(),
             onDismissRequest = { showCustomSizeDialog = false },
             title = stringResource(R.string.custom_size_title),
             confirmButtonText = stringResource(R.string.ok),
@@ -1140,7 +1142,7 @@ fun DisplayTab(
         val isValid = dVal != null && dVal in 150..600
 
         XenonDialog(
-            properties = DialogProperties(usePlatformDefaultWidth = true),
+            properties = hazeDialogProperties(),
             onDismissRequest = { showCustomDensityDialog = false },
             title = stringResource(R.string.custom_density_title),
             confirmButtonText = stringResource(R.string.ok),
@@ -1361,6 +1363,9 @@ fun ActionList(
     val styleTrack = stringResource(R.string.style_track)
     val styleDigitalAbstract = stringResource(R.string.style_digital_abstract)
     val styleCubes = stringResource(R.string.style_cubes)
+    val styleRings = stringResource(R.string.style_rings)
+    val styleRessence = stringResource(R.string.style_ressence)
+    val styleSimpleRing = stringResource(R.string.style_simple_ring)
     val speedDialName = stringResource(R.string.speed_dial)
     val urlName = stringResource(R.string.url)
     val qrCodeName = stringResource(R.string.qr_code)
@@ -1395,7 +1400,7 @@ fun ActionList(
 
         XenonDialog(
             onDismissRequest = { showKeyInputDialog = false },
-            properties = DialogProperties(usePlatformDefaultWidth = true),
+            properties = hazeDialogProperties(),
             title = stringResource(R.string.key_input_title),
             confirmButtonText = stringResource(R.string.ok),
             onConfirmButtonClick = {
@@ -1534,6 +1539,9 @@ fun ActionList(
                     SettingsManager.AodStyle.TRACK -> styleTrack
                     SettingsManager.AodStyle.DIGITAL_ABSTRACT -> styleDigitalAbstract
                     SettingsManager.AodStyle.CUBED -> styleCubes
+                    SettingsManager.AodStyle.RINGS -> styleRings
+                    SettingsManager.AodStyle.RESSENCE -> styleRessence
+                    SettingsManager.AodStyle.SIMPLE_RING -> styleSimpleRing
                 }
                 onActionSelected("$aodActionName: $styleName")
                 showAodStyleDialog = false
@@ -1556,7 +1564,7 @@ fun ActionList(
         }
         XenonDialog(
             onDismissRequest = { showInputDialog = null },
-            properties = DialogProperties(usePlatformDefaultWidth = true),
+            properties = hazeDialogProperties(),
             title = title,
             confirmButtonText = stringResource(R.string.ok),
             onConfirmButtonClick = {

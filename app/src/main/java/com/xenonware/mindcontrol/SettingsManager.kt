@@ -460,12 +460,22 @@ object SettingsManager {
     private const val KEY_AOD_LOCK_ENABLED = "aod_lock_enabled"
     private const val KEY_AOD_WALLPAPER_ENABLED = "aod_wallpaper_enabled"
     private const val KEY_SHOW_LIFT_TO_WAKE_WARNING = "show_lift_to_wake_warning"
+    private const val KEY_GLASS_MODE_ENABLED = "glass_mode_enabled"
 
     private const val KEY_TEXT_CLOCK_LAYOUT = "text_clock_layout"
     private const val KEY_TEXT_CLOCK_SUBSTYLE = "text_clock_substyle"
     private const val KEY_TEXT_CLOCK_FONT_FAMILY = "text_clock_font_family"
     private const val KEY_TEXT_CLOCK_FONT_WEIGHT = "text_clock_font_weight"
     private const val KEY_TEXT_CLOCK_FONT_ITALIC = "text_clock_font_italic"
+
+    // Roboto Flex variation axes for the text clock. Defaults are the font's own defaults.
+    private const val KEY_TEXT_CLOCK_FLEX_WIDTH = "text_clock_flex_width"
+    private const val KEY_TEXT_CLOCK_FLEX_GRADE = "text_clock_flex_grade"
+    private const val KEY_TEXT_CLOCK_FLEX_OPSZ = "text_clock_flex_opsz"
+    private const val KEY_TEXT_CLOCK_FLEX_XOPQ = "text_clock_flex_xopq"
+    private const val KEY_TEXT_CLOCK_FLEX_YOPQ = "text_clock_flex_yopq"
+    private const val KEY_TEXT_CLOCK_FLEX_XTRA = "text_clock_flex_xtra"
+    private const val KEY_TEXT_CLOCK_FLEX_YTFI = "text_clock_flex_ytfi"
 
     private const val KEY_ANALOG_CLOCK_SUBSTYLE = "analog_clock_substyle"
 
@@ -484,7 +494,24 @@ object SettingsManager {
     enum class AnalogClockSubstyle {
         CLASSIC,
         PLANETS,
-        ABSTRACT
+        ABSTRACT,
+        SIMPLE,
+        STRETCH,
+        SQUARE,
+        SIMPLE_RING,
+        MORPH
+    }
+
+    /** Whether the square clock shows the analog hands or the big digital time. */
+    enum class SquareClockMode {
+        ANALOG,
+        DIGITAL
+    }
+
+    /** Whether the morph clock shows the stacked digits or the analog dial. */
+    enum class MorphClockMode {
+        ANALOG,
+        DIGITAL
     }
 
     private const val FD = BuildConfig.FEATURE_DROP
@@ -502,6 +529,10 @@ object SettingsManager {
         TRACK(2),
         DIGITAL_ABSTRACT(2),
         CUBED(2),
+        RINGS(3),
+        // Simple Ring moved into the analog clock dialog as a substyle.
+        SIMPLE_RING(3),
+        RESSENCE(3),
 
         // Legacy values kept for backward compatibility/migration
         STACKED,
@@ -591,7 +622,7 @@ object SettingsManager {
     fun ifStateOf(state: String): String = state + STATE_IF_SUFFIX
 
     fun baseStateOf(state: String): String = state.removeSuffix(STATE_IF_SUFFIX)
-    
+
     fun getResolvedAction(
         context: Context,
         keyCode: Int,
@@ -727,7 +758,9 @@ object SettingsManager {
             AodStyle.BARS,
             AodStyle.TRACK,
             AodStyle.DIGITAL_ABSTRACT,
-            AodStyle.CUBED
+            AodStyle.CUBED,
+            AodStyle.RINGS,
+            AodStyle.RESSENCE
         )
         return topLevelStyles.filter { fdInt >= it.minFd }
     }
@@ -789,6 +822,12 @@ object SettingsManager {
                 setAodStyle(context, AodStyle.ANALOG)
                 AodStyle.ANALOG
             }
+            // Simple Ring now lives in the analog dialog; migrate anyone who had it selected.
+            AodStyle.SIMPLE_RING -> {
+                setAnalogClockSubstyle(context, AnalogClockSubstyle.SIMPLE_RING)
+                setAodStyle(context, AodStyle.ANALOG)
+                AodStyle.ANALOG
+            }
             else -> if (fdInt >= style.minFd) style else AodStyle.TEXT
         }
     }
@@ -804,6 +843,30 @@ object SettingsManager {
 
     fun setAnalogClockSubstyle(context: Context, substyle: AnalogClockSubstyle) {
         prefs(context).edit { putString(KEY_ANALOG_CLOCK_SUBSTYLE, substyle.name) }
+    }
+
+    // Square clock: analog hands or the big digital time.
+    private const val KEY_SQUARE_CLOCK_MODE = "square_clock_mode"
+
+    fun getSquareClockMode(context: Context): SquareClockMode {
+        val name = prefs(context).getString(KEY_SQUARE_CLOCK_MODE, SquareClockMode.DIGITAL.name)
+        return SquareClockMode.entries.find { it.name == name } ?: SquareClockMode.DIGITAL
+    }
+
+    fun setSquareClockMode(context: Context, mode: SquareClockMode) {
+        prefs(context).edit { putString(KEY_SQUARE_CLOCK_MODE, mode.name) }
+    }
+
+    // Morph clock: stacked fisheye digits or analog hands.
+    private const val KEY_MORPH_CLOCK_MODE = "morph_clock_mode"
+
+    fun getMorphClockMode(context: Context): MorphClockMode {
+        val name = prefs(context).getString(KEY_MORPH_CLOCK_MODE, MorphClockMode.DIGITAL.name)
+        return MorphClockMode.entries.find { it.name == name } ?: MorphClockMode.DIGITAL
+    }
+
+    fun setMorphClockMode(context: Context, mode: MorphClockMode) {
+        prefs(context).edit { putString(KEY_MORPH_CLOCK_MODE, mode.name) }
     }
 
     fun getTextClockLayout(context: Context): TextClockLayout {
@@ -845,6 +908,66 @@ object SettingsManager {
         prefs(context).edit { putBoolean(KEY_TEXT_CLOCK_FONT_ITALIC, italic) }
     }
 
+    // ── Roboto Flex axes for the text clock ──────────────────────────────────
+    // Ranges match the font's fvar table: wdth 25..151, GRAD -200..150, opsz 8..144,
+    // XOPQ 27..175, YOPQ 25..135, XTRA 323..603, YTFI 560..788.
+    const val FLEX_WIDTH_DEFAULT = 100
+    const val FLEX_GRADE_DEFAULT = 0
+    const val FLEX_OPSZ_DEFAULT = 14
+    const val FLEX_XOPQ_DEFAULT = 96
+    const val FLEX_YOPQ_DEFAULT = 79
+    const val FLEX_XTRA_DEFAULT = 468
+    const val FLEX_YTFI_DEFAULT = 738
+
+    fun getTextClockFlexWidth(context: Context): Int =
+        prefs(context).getInt(KEY_TEXT_CLOCK_FLEX_WIDTH, FLEX_WIDTH_DEFAULT)
+
+    fun setTextClockFlexWidth(context: Context, value: Int) {
+        prefs(context).edit { putInt(KEY_TEXT_CLOCK_FLEX_WIDTH, value) }
+    }
+
+    fun getTextClockFlexGrade(context: Context): Int =
+        prefs(context).getInt(KEY_TEXT_CLOCK_FLEX_GRADE, FLEX_GRADE_DEFAULT)
+
+    fun setTextClockFlexGrade(context: Context, value: Int) {
+        prefs(context).edit { putInt(KEY_TEXT_CLOCK_FLEX_GRADE, value) }
+    }
+
+    fun getTextClockFlexOpticalSize(context: Context): Int =
+        prefs(context).getInt(KEY_TEXT_CLOCK_FLEX_OPSZ, FLEX_OPSZ_DEFAULT)
+
+    fun setTextClockFlexOpticalSize(context: Context, value: Int) {
+        prefs(context).edit { putInt(KEY_TEXT_CLOCK_FLEX_OPSZ, value) }
+    }
+
+    fun getTextClockFlexThickStroke(context: Context): Int =
+        prefs(context).getInt(KEY_TEXT_CLOCK_FLEX_XOPQ, FLEX_XOPQ_DEFAULT)
+
+    fun setTextClockFlexThickStroke(context: Context, value: Int) {
+        prefs(context).edit { putInt(KEY_TEXT_CLOCK_FLEX_XOPQ, value) }
+    }
+
+    fun getTextClockFlexThinStroke(context: Context): Int =
+        prefs(context).getInt(KEY_TEXT_CLOCK_FLEX_YOPQ, FLEX_YOPQ_DEFAULT)
+
+    fun setTextClockFlexThinStroke(context: Context, value: Int) {
+        prefs(context).edit { putInt(KEY_TEXT_CLOCK_FLEX_YOPQ, value) }
+    }
+
+    fun getTextClockFlexCounterWidth(context: Context): Int =
+        prefs(context).getInt(KEY_TEXT_CLOCK_FLEX_XTRA, FLEX_XTRA_DEFAULT)
+
+    fun setTextClockFlexCounterWidth(context: Context, value: Int) {
+        prefs(context).edit { putInt(KEY_TEXT_CLOCK_FLEX_XTRA, value) }
+    }
+
+    fun getTextClockFlexFigureHeight(context: Context): Int =
+        prefs(context).getInt(KEY_TEXT_CLOCK_FLEX_YTFI, FLEX_YTFI_DEFAULT)
+
+    fun setTextClockFlexFigureHeight(context: Context, value: Int) {
+        prefs(context).edit { putInt(KEY_TEXT_CLOCK_FLEX_YTFI, value) }
+    }
+
     fun isAodMediaEnabled(context: Context): Boolean =
         prefs(context).getBoolean(KEY_AOD_MEDIA_ENABLED, true)
 
@@ -864,6 +987,14 @@ object SettingsManager {
 
     fun setAodWallpaperEnabled(context: Context, enabled: Boolean) {
         prefs(context).edit { putBoolean(KEY_AOD_WALLPAPER_ENABLED, enabled) }
+    }
+
+    /** Glass mode: every watch face renders grey, as a 3D-lit glass block. */
+    fun isGlassModeEnabled(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_GLASS_MODE_ENABLED, false)
+
+    fun setGlassModeEnabled(context: Context, enabled: Boolean) {
+        prefs(context).edit { putBoolean(KEY_GLASS_MODE_ENABLED, enabled) }
     }
 
     fun shouldShowLiftToWakeWarning(context: Context): Boolean =

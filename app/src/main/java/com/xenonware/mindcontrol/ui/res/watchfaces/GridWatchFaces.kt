@@ -1,7 +1,6 @@
 package com.xenonware.mindcontrol.ui.res.watchfaces
 
 import android.service.notification.StatusBarNotification
-import android.text.format.DateFormat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
@@ -45,7 +44,7 @@ fun StackedDotAodStyle(
         animatedTextAlpha = animatedTextAlpha,
         offsetY = offsetY,
         isMediaEnabled = isMediaEnabled,
-        watchFace = { StackedDotWatchFace(isActive = isActive) }
+        watchFace = { GlassWatch { StackedDotWatchFace(isActive = isActive) } }
     )
 }
 
@@ -69,7 +68,7 @@ fun StackedDigitalAodStyle(
         animatedTextAlpha = animatedTextAlpha,
         offsetY = offsetY,
         isMediaEnabled = isMediaEnabled,
-        watchFace = { StackedDigitalWatchFace(isActive = isActive) }
+        watchFace = { GlassWatch { StackedDigitalWatchFace(isActive = isActive) } }
     )
 }
 
@@ -93,7 +92,7 @@ fun InlineDotAodStyle(
         animatedTextAlpha = animatedTextAlpha,
         offsetY = offsetY,
         isMediaEnabled = isMediaEnabled,
-        watchFace = { InlineDotWatchFace(isActive = isActive) }
+        watchFace = { GlassWatch { InlineDotWatchFace(isActive = isActive) } }
     )
 }
 
@@ -117,7 +116,7 @@ fun InlineDigitalAodStyle(
         animatedTextAlpha = animatedTextAlpha,
         offsetY = offsetY,
         isMediaEnabled = isMediaEnabled,
-        watchFace = { InlineDigitalWatchFace(isActive = isActive) }
+        watchFace = { GlassWatch { InlineDigitalWatchFace(isActive = isActive) } }
     )
 }
 
@@ -144,7 +143,7 @@ fun InlineDigitalWatchFace(isActive: Boolean) {
 @Composable
 internal fun GenericStackedGridWatchFace(isActive: Boolean, isNothingStyle: Boolean) {
     val context = LocalContext.current
-    val is24Hour = DateFormat.is24HourFormat(context)
+    val is24Hour = is24HourClock(context)
 
     val animatedAlpha by animateFloatAsState(
         targetValue = if (isActive) 1f else 0.7f,
@@ -152,10 +151,11 @@ internal fun GenericStackedGridWatchFace(isActive: Boolean, isNothingStyle: Bool
         label = "alpha"
     )
 
-    var time by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    var time by remember { mutableLongStateOf(watchNow()) }
     LaunchedEffect(isActive) {
+        if (previewTimeMillis != null) return@LaunchedEffect
         while (true) {
-            time = System.currentTimeMillis()
+            time = watchNow()
             if (isActive) delay(16.milliseconds) else delay(1000.milliseconds)
         }
     }
@@ -203,7 +203,7 @@ internal fun GenericStackedGridWatchFace(isActive: Boolean, isNothingStyle: Bool
 @Composable
 internal fun GenericInlineGridWatchFace(isActive: Boolean, isNothingStyle: Boolean) {
     val context = LocalContext.current
-    val is24Hour = DateFormat.is24HourFormat(context)
+    val is24Hour = is24HourClock(context)
 
     val animatedAlpha by animateFloatAsState(
         targetValue = if (isActive) 1f else 0.7f,
@@ -211,10 +211,11 @@ internal fun GenericInlineGridWatchFace(isActive: Boolean, isNothingStyle: Boole
         label = "alpha"
     )
 
-    var time by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    var time by remember { mutableLongStateOf(watchNow()) }
     LaunchedEffect(isActive) {
+        if (previewTimeMillis != null) return@LaunchedEffect
         while (true) {
-            time = System.currentTimeMillis()
+            time = watchNow()
             if (isActive) delay(16.milliseconds) else delay(1000.milliseconds)
         }
     }

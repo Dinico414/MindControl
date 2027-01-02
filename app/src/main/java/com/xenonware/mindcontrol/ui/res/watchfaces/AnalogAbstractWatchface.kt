@@ -48,7 +48,7 @@ fun AnalogAbstractAodStyle(
         animatedTextAlpha = animatedTextAlpha,
         offsetY = offsetY,
         isMediaEnabled = isMediaEnabled,
-        watchFace = { AnalogAbstractWatchFace(isActive = isActive) }
+        watchFace = { GlassWatch { AnalogAbstractWatchFace(isActive = isActive) } }
     )
 }
 
@@ -76,7 +76,7 @@ fun AnalogAbstractWatchFace(isActive: Boolean) {
     val scheme = remember(context) { dynamicDarkColorScheme(context) }
     val hourColor = scheme.primary
     val minuteColor = scheme.tertiary
-    val secondColor = scheme.secondary
+    val secondColor = scheme.primary
     val dialColor = scheme.onSurface
 
     val animatedAlpha by animateFloatAsState(
@@ -88,11 +88,12 @@ fun AnalogAbstractWatchFace(isActive: Boolean) {
     )
 
     // Ticks once per second while the seconds dot is visible, otherwise once per minute
-    var time by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    var time by remember { mutableLongStateOf(watchNow()) }
     val isFullyInactive = !isActive && secondsAlpha == 0f
     LaunchedEffect(isFullyInactive) {
+        if (previewTimeMillis != null) return@LaunchedEffect
         while (true) {
-            time = System.currentTimeMillis()
+            time = watchNow()
             val cal = Calendar.getInstance().apply { timeInMillis = time }
             val ms = cal.get(Calendar.MILLISECOND)
             if (!isFullyInactive) {

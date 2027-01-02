@@ -1,7 +1,6 @@
 package com.xenonware.mindcontrol.ui.res.watchfaces
 
 import android.service.notification.StatusBarNotification
-import android.text.format.DateFormat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
@@ -46,7 +45,7 @@ fun PixelStackedAodStyle(
         animatedTextAlpha = animatedTextAlpha,
         offsetY = offsetY,
         isMediaEnabled = isMediaEnabled,
-        watchFace = { PixelStackedWatchFace(isActive = isActive) }
+        watchFace = { GlassWatch { PixelStackedWatchFace(isActive = isActive) } }
     )
 }
 
@@ -70,14 +69,14 @@ fun PixelInlineAodStyle(
         animatedTextAlpha = animatedTextAlpha,
         offsetY = offsetY,
         isMediaEnabled = isMediaEnabled,
-        watchFace = { PixelInlineWatchFace(isActive = isActive) }
+        watchFace = { GlassWatch { PixelInlineWatchFace(isActive = isActive) } }
     )
 }
 
 @Composable
 fun PixelStackedWatchFace(isActive: Boolean) {
     val context = LocalContext.current
-    val is24Hour = DateFormat.is24HourFormat(context)
+    val is24Hour = is24HourClock(context)
 
     val animatedAlpha by animateFloatAsState(
         targetValue = if (isActive) 1f else 0.7f,
@@ -85,10 +84,11 @@ fun PixelStackedWatchFace(isActive: Boolean) {
         label = "alpha"
     )
 
-    var time by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    var time by remember { mutableLongStateOf(watchNow()) }
     LaunchedEffect(isActive) {
+        if (previewTimeMillis != null) return@LaunchedEffect
         while (true) {
-            time = System.currentTimeMillis()
+            time = watchNow()
             if (isActive) delay(16.milliseconds) else delay(1000.milliseconds)
         }
     }
@@ -130,7 +130,7 @@ fun PixelStackedWatchFace(isActive: Boolean) {
 @Composable
 fun PixelInlineWatchFace(isActive: Boolean) {
     val context = LocalContext.current
-    val is24Hour = DateFormat.is24HourFormat(context)
+    val is24Hour = is24HourClock(context)
 
     val animatedAlpha by animateFloatAsState(
         targetValue = if (isActive) 1f else 0.7f,
@@ -138,10 +138,11 @@ fun PixelInlineWatchFace(isActive: Boolean) {
         label = "alpha"
     )
 
-    var time by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    var time by remember { mutableLongStateOf(watchNow()) }
     LaunchedEffect(isActive) {
+        if (previewTimeMillis != null) return@LaunchedEffect
         while (true) {
-            time = System.currentTimeMillis()
+            time = watchNow()
             if (isActive) delay(16.milliseconds) else delay(1000.milliseconds)
         }
     }

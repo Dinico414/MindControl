@@ -3,7 +3,6 @@ package com.xenonware.mindcontrol.ui.res.watchfaces
 import android.graphics.CornerPathEffect
 import android.graphics.Paint
 import android.service.notification.StatusBarNotification
-import android.text.format.DateFormat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
@@ -52,7 +51,7 @@ fun CubedAodStyle(
         animatedTextAlpha = animatedTextAlpha,
         offsetY = offsetY,
         isMediaEnabled = isMediaEnabled,
-        watchFace = { CubedWatchFace(isActive = isActive) }
+        watchFace = { GlassWatch { CubedWatchFace(isActive = isActive) } }
     )
 }
 
@@ -85,7 +84,7 @@ private val CUBED_PATTERNS = arrayOf(
 @Composable
 fun CubedWatchFace(isActive: Boolean) {
     val context = LocalContext.current
-    val is24Hour = DateFormat.is24HourFormat(context)
+    val is24Hour = is24HourClock(context)
 
     // Material You (dark): hours primary, minutes tertiary, seconds secondary
     val scheme = remember(context) { dynamicDarkColorScheme(context) }
@@ -107,11 +106,12 @@ fun CubedWatchFace(isActive: Boolean) {
     )
 
     // Tick every second while seconds are visible, otherwise once a minute
-    var time by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    var time by remember { mutableLongStateOf(watchNow()) }
     val isFullyInactive = !isActive && secondsAlpha == 0f
     LaunchedEffect(isFullyInactive) {
+        if (previewTimeMillis != null) return@LaunchedEffect
         while (true) {
-            time = System.currentTimeMillis()
+            time = watchNow()
             val cal = Calendar.getInstance().apply { timeInMillis = time }
             val ms = cal.get(Calendar.MILLISECOND)
             if (!isFullyInactive) {

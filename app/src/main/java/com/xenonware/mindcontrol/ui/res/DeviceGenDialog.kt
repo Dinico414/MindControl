@@ -1,5 +1,7 @@
 package com.xenonware.mindcontrol.ui.res
 
+import com.xenonware.mindcontrol.ui.res.hazeDialogProperties
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -46,7 +48,7 @@ fun DeviceGenPickerDialog(
     var neverShowAgain by remember { mutableStateOf(false) }
 
     XenonDialog(
-        properties = DialogProperties(usePlatformDefaultWidth = true),
+        properties = hazeDialogProperties(),
         onDismissRequest = onDismissRequest,
         title = stringResource(R.string.device_gen_title),
         confirmButtonText = stringResource(R.string.device_gen_confirm),

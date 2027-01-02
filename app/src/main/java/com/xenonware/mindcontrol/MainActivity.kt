@@ -18,6 +18,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.view.WindowCompat
 import com.xenonware.mindcontrol.ui.layouts.MindControlMainScreen
+import com.xenonware.mindcontrol.ui.res.dialogHaze
 import com.xenonware.mindcontrol.ui.theme.PaletteTheme
 
 class MainActivity : ComponentActivity() {
@@ -40,7 +41,7 @@ class MainActivity : ComponentActivity() {
 
             PaletteTheme(palette = devicePalette) {
                 Surface(color = Color.Black) {
-                    Box(modifier = Modifier.fillMaxSize()) {
+                    Box(modifier = Modifier.fillMaxSize().dialogHaze()) {
                         MindControlMainScreen(
                             modifier = Modifier.fillMaxSize(),
                             devicePalette = devicePalette,

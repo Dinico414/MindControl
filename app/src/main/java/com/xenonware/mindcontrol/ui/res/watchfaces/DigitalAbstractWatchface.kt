@@ -1,7 +1,6 @@
 package com.xenonware.mindcontrol.ui.res.watchfaces
 
 import android.service.notification.StatusBarNotification
-import android.text.format.DateFormat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
@@ -58,7 +57,7 @@ fun DigitalAbstractAodStyle(
         animatedTextAlpha = animatedTextAlpha,
         offsetY = offsetY,
         isMediaEnabled = isMediaEnabled,
-        watchFace = { DigitalAbstractWatchFace(isActive = isActive) }
+        watchFace = { GlassWatch { DigitalAbstractWatchFace(isActive = isActive) } }
     )
 }
 
@@ -90,7 +89,7 @@ private const val TOTAL_H = CELL_H * 2f + GAP_Y
 @Composable
 fun DigitalAbstractWatchFace(isActive: Boolean) {
     val context = LocalContext.current
-    val is24Hour = DateFormat.is24HourFormat(context)
+    val is24Hour = is24HourClock(context)
 
     // Material You, always the dark scheme
     val scheme = remember(context) { dynamicDarkColorScheme(context) }
@@ -110,10 +109,11 @@ fun DigitalAbstractWatchFace(isActive: Boolean) {
     )
 
     // Only minutes are shown, so one update per minute is enough
-    var time by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    var time by remember { mutableLongStateOf(watchNow()) }
     LaunchedEffect(Unit) {
+        if (previewTimeMillis != null) return@LaunchedEffect
         while (true) {
-            time = System.currentTimeMillis()
+            time = watchNow()
             val cal = Calendar.getInstance().apply { timeInMillis = time }
             val delayToNextMinute =
                 60000L - (cal.get(Calendar.SECOND) * 1000L + cal.get(Calendar.MILLISECOND))

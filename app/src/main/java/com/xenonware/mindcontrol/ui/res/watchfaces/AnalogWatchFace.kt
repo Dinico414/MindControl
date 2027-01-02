@@ -6,6 +6,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -49,10 +50,12 @@ fun AnalogAodStyle(
         offsetY = offsetY,
         isMediaEnabled = isMediaEnabled,
         watchFace = {
-            AnalogGroupWatchFace(
-                isActive = isActive,
-                overrideSubstyle = overrideSubstyle
-            )
+            GlassWatch {
+                AnalogGroupWatchFace(
+                    isActive = isActive,
+                    overrideSubstyle = overrideSubstyle
+                )
+            }
         }
     )
 }
@@ -69,21 +72,31 @@ fun AnalogGroupWatchFace(
         SettingsManager.AnalogClockSubstyle.CLASSIC -> AnalogWatchFace(isActive = isActive)
         SettingsManager.AnalogClockSubstyle.PLANETS -> PlanetsWatchFace(isActive = isActive)
         SettingsManager.AnalogClockSubstyle.ABSTRACT -> AnalogAbstractWatchFace(isActive = isActive)
+        SettingsManager.AnalogClockSubstyle.SIMPLE -> SimpleWatchFace(isActive = isActive)
+        SettingsManager.AnalogClockSubstyle.STRETCH -> StretchWatchFace(isActive = isActive)
+        SettingsManager.AnalogClockSubstyle.SQUARE -> SquareClockWatchFace(isActive = isActive)
+        SettingsManager.AnalogClockSubstyle.SIMPLE_RING -> SimpleRingWatchFace(isActive = isActive)
+        SettingsManager.AnalogClockSubstyle.MORPH -> MorphWatchFace(isActive = isActive)
     }
 }
 
 @Composable
 fun AnalogWatchFace(isActive: Boolean) {
+    val context = LocalContext.current
+    val scheme = remember(context) { dynamicDarkColorScheme(context) }
+    val secondColor = scheme.primary
+
     val animatedAlpha by animateFloatAsState(
         targetValue = if (isActive) 1f else 0.7f,
         animationSpec = tween(500),
         label = "alpha"
     )
 
-    var time by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    var time by remember { mutableLongStateOf(watchNow()) }
     LaunchedEffect(isActive) {
+        if (previewTimeMillis != null) return@LaunchedEffect
         while (true) {
-            time = System.currentTimeMillis()
+            time = watchNow()
             if (isActive) delay(16.milliseconds) else delay(1000.milliseconds)
         }
     }
@@ -151,7 +164,7 @@ fun AnalogWatchFace(isActive: Boolean) {
             val secondAngle = (second + millis / 1000f) * 6f - 90f
             val secondRad = Math.toRadians(secondAngle.toDouble())
             drawLine(
-                color = Color.Red,
+                color = secondColor,
                 start = Offset(cx, cy),
                 end = Offset(cx + r * 0.85f * cos(secondRad).toFloat(), cy + r * 0.85f * sin(secondRad).toFloat()),
                 strokeWidth = r * 0.01f,

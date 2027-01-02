@@ -1,7 +1,6 @@
 package com.xenonware.mindcontrol.ui.res.watchfaces
 
 import android.service.notification.StatusBarNotification
-import android.text.format.DateFormat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
@@ -70,7 +69,7 @@ fun TrackAodStyle(
         animatedTextAlpha = animatedTextAlpha,
         offsetY = offsetY,
         isMediaEnabled = isMediaEnabled,
-        watchFace = { TrackWatchFace(isActive = isActive) }
+        watchFace = { GlassWatch { TrackWatchFace(isActive = isActive) } }
     )
 }
 
@@ -78,7 +77,7 @@ fun TrackAodStyle(
 fun TrackWatchFace(isActive: Boolean) {
     val textMeasurer = rememberTextMeasurer()
     val context = LocalContext.current
-    val is24Hour = DateFormat.is24HourFormat(context)
+    val is24Hour = is24HourClock(context)
     val localDensity = LocalDensity.current
     val dayFormat = remember { SimpleDateFormat("EEE", Locale.getDefault()) }
 
@@ -101,11 +100,12 @@ fun TrackWatchFace(isActive: Boolean) {
         targetValue = if (isActive) 1f else 0f, animationSpec = tween(500), label = "secondsAlpha"
     )
 
-    var time by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    var time by remember { mutableLongStateOf(watchNow()) }
     val isFullyInactive = !isActive && secondsAlpha == 0f
     LaunchedEffect(isFullyInactive) {
+        if (previewTimeMillis != null) return@LaunchedEffect
         while (true) {
-            time = System.currentTimeMillis()
+            time = watchNow()
             if (!isFullyInactive) {
                 delay(16.milliseconds)
             } else {

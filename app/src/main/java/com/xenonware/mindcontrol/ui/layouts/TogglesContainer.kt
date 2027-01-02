@@ -49,15 +49,15 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.DialogProperties
 import androidx.core.net.toUri
 import com.xenon.mylibrary.res.XenonDialog
 import com.xenon.mylibrary.theme.QuicksandTitleVariable
+import com.xenonware.mindcontrol.ButtonMapperService
 import com.xenonware.mindcontrol.PermissionStatus
 import com.xenonware.mindcontrol.R
-import com.xenonware.mindcontrol.ButtonMapperService
 import com.xenonware.mindcontrol.SettingsManager
 import com.xenonware.mindcontrol.ShellManager
+import com.xenonware.mindcontrol.ui.res.hazeDialogProperties
 import com.xenonware.mindcontrol.ui.theme.Palette
 import com.xenonware.mindcontrol.ui.theme.PaletteRow
 import kotlinx.coroutines.delay
@@ -107,7 +107,7 @@ private fun PermissionStatusCard(
     status: PermissionStatus,
     onClick: (() -> Unit)?,
 ) {
-    val (container, content) = when (status) {
+    val [container, content] = when (status) {
         PermissionStatus.GRANTED -> GreenContainer to GreenContent
         PermissionStatus.AVAILABLE -> YellowContainer to YellowContent
         PermissionStatus.DENIED, PermissionStatus.UNAVAILABLE -> RedContainer to RedContent
@@ -198,7 +198,7 @@ fun TogglesContainer(
     LaunchedEffect(Unit) {
         while (true) {
             controllerConnected = ButtonMapperService.isControllerRunning()
-            delay(2000)
+            delay(2000.milliseconds)
         }
     }
 
@@ -535,7 +535,7 @@ fun TogglesContainer(
         // gets a reason instead of a switch that silently snaps back.
         if (controllerUnavailable) {
             XenonDialog(
-                properties = DialogProperties(usePlatformDefaultWidth = true),
+                properties = hazeDialogProperties(),
                 onDismissRequest = { controllerUnavailable = false },
                 title = stringResource(R.string.warning),
                 confirmButtonText = stringResource(R.string.ok),
@@ -548,7 +548,7 @@ fun TogglesContainer(
 
         if (showAccessibilityDisclosure) {
                 XenonDialog(
-                    properties = DialogProperties(usePlatformDefaultWidth = true),
+                    properties = hazeDialogProperties(),
                     onDismissRequest = { showAccessibilityDisclosure = false },
                     title = stringResource(R.string.accessibility_disclosure_title),
                     confirmButtonText = stringResource(R.string.grant_permission),

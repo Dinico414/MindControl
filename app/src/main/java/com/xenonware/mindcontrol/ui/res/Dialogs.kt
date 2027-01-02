@@ -1,5 +1,7 @@
 package com.xenonware.mindcontrol.ui.res
 
+import com.xenonware.mindcontrol.ui.res.hazeDialogProperties
+
 import android.annotation.SuppressLint
 import android.content.Intent
 import android.os.Handler
@@ -34,11 +36,16 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.carousel.HorizontalCenteredHeroCarousel
 import androidx.compose.material3.carousel.rememberCarouselState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -67,13 +74,20 @@ import com.xenonware.mindcontrol.ui.res.watchfaces.BlocksAodStyle
 import com.xenonware.mindcontrol.ui.res.watchfaces.ConcentricAodStyle
 import com.xenonware.mindcontrol.ui.res.watchfaces.CubedAodStyle
 import com.xenonware.mindcontrol.ui.res.watchfaces.DigitalAbstractAodStyle
+import com.xenonware.mindcontrol.ui.res.watchfaces.GlassWatch
+import com.xenonware.mindcontrol.ui.res.watchfaces.LocalGlassMode
+import com.xenonware.mindcontrol.ui.res.watchfaces.MorphWatchFace
 import com.xenonware.mindcontrol.ui.res.watchfaces.InlineAodStyle
 import com.xenonware.mindcontrol.ui.res.watchfaces.InlineDigitalAodStyle
 import com.xenonware.mindcontrol.ui.res.watchfaces.InlineDotAodStyle
 import com.xenonware.mindcontrol.ui.res.watchfaces.PixelInlineAodStyle
 import com.xenonware.mindcontrol.ui.res.watchfaces.PixelStackedAodStyle
 import com.xenonware.mindcontrol.ui.res.watchfaces.PlanetsAodStyle
+import com.xenonware.mindcontrol.ui.res.watchfaces.RessenceAodStyle
+import com.xenonware.mindcontrol.ui.res.watchfaces.RingsAodStyle
+import com.xenonware.mindcontrol.ui.res.watchfaces.SimpleRingAodStyle
 import com.xenonware.mindcontrol.ui.res.watchfaces.SpinnerAodStyle
+import com.xenonware.mindcontrol.ui.res.watchfaces.SquareClockWatchFace
 import com.xenonware.mindcontrol.ui.res.watchfaces.StackedAodStyle
 import com.xenonware.mindcontrol.ui.res.watchfaces.StackedDigitalAodStyle
 import com.xenonware.mindcontrol.ui.res.watchfaces.StackedDotAodStyle
@@ -81,6 +95,7 @@ import com.xenonware.mindcontrol.ui.res.watchfaces.TextAodStyle
 import com.xenonware.mindcontrol.ui.res.watchfaces.TextWatchFace
 import com.xenonware.mindcontrol.ui.res.watchfaces.TrackAodStyle
 import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 
 @Composable
 fun LiftToWakeWarningDialog(
@@ -92,7 +107,7 @@ fun LiftToWakeWarningDialog(
     var dontShowAgain by remember { mutableStateOf(false) }
 
     XenonDialog(
-        properties = DialogProperties(usePlatformDefaultWidth = true),
+        properties = hazeDialogProperties(),
         onDismissRequest = onDismissRequest,
         title = stringResource(R.string.disable_lift_to_wake_title),
         confirmButtonText = stringResource(R.string.disable),
@@ -181,6 +196,7 @@ fun AodStylePickerDialog(
     var mediaControlsEnabled by remember { mutableStateOf(SettingsManager.isAodMediaEnabled(context)) }
     var lockEnabled by remember { mutableStateOf(SettingsManager.isAodLockEnabled(context)) }
     var wallpaperEnabled by remember { mutableStateOf(SettingsManager.isAodWallpaperEnabled(context)) }
+    var glassModeEnabled by remember { mutableStateOf(SettingsManager.isGlassModeEnabled(context)) }
     var showTextOptionsDialog by remember { mutableStateOf(false) }
     var showAnalogOptionsDialog by remember { mutableStateOf(false) }
 
@@ -200,12 +216,13 @@ fun AodStylePickerDialog(
 
     XenonDialog(
         onDismissRequest = onDismissRequest,
-        properties = DialogProperties(usePlatformDefaultWidth = true),
+        properties = hazeDialogProperties(),
         title = stringResource(R.string.select_aod_style_title),
         confirmButtonText = stringResource(R.string.select),
         onConfirmButtonClick = {
             SettingsManager.setAodLockEnabled(context, lockEnabled)
             SettingsManager.setAodWallpaperEnabled(context, wallpaperEnabled)
+            SettingsManager.setGlassModeEnabled(context, glassModeEnabled)
             onStyleSelected(styles[selectedIndex], mediaControlsEnabled)
         },
         content = {
@@ -250,27 +267,33 @@ fun AodStylePickerDialog(
                         SettingsManager.AodStyle.TRACK -> stringResource(R.string.style_track)
                         SettingsManager.AodStyle.DIGITAL_ABSTRACT -> stringResource(R.string.style_digital_abstract)
                         SettingsManager.AodStyle.CUBED -> stringResource(R.string.style_cubes)
+                        SettingsManager.AodStyle.RINGS -> stringResource(R.string.style_rings)
+                        SettingsManager.AodStyle.RESSENCE -> stringResource(R.string.style_ressence)
+                        // Migrated into the analog dialog as a substyle.
+                        SettingsManager.AodStyle.SIMPLE_RING -> stringResource(R.string.substyle_simple_ring)
                     }
 
-                    AodStyleOption(
-                        name = styleName,
-                        style = style,
-                        onClick = {
-                            scope.launch {
-                                carouselState.animateScrollToItem(index)
-                            }
-                        },
-                        onGearClick = when (style) {
-                            SettingsManager.AodStyle.TEXT -> { { showTextOptionsDialog = true } }
-                            SettingsManager.AodStyle.ANALOG -> { { showAnalogOptionsDialog = true } }
-                            else -> null
-                        },
-                        modifier = Modifier
-                            .padding(vertical = 8.dp)
-                            .aspectRatio(1f / 1.15f)
-                            .maskClip(itemShape)
-                            .maskBorder(borderStroke, itemShape)
-                    )
+                    CompositionLocalProvider(LocalGlassMode provides glassModeEnabled) {
+                        AodStyleOption(
+                            name = styleName,
+                            style = style,
+                            onClick = {
+                                scope.launch {
+                                    carouselState.animateScrollToItem(index)
+                                }
+                            },
+                            onGearClick = when (style) {
+                                SettingsManager.AodStyle.TEXT -> { { showTextOptionsDialog = true } }
+                                SettingsManager.AodStyle.ANALOG -> { { showAnalogOptionsDialog = true } }
+                                else -> null
+                            },
+                            modifier = Modifier
+                                .padding(vertical = 8.dp)
+                                .aspectRatio(1f / 1.15f)
+                                .maskClip(itemShape)
+                                .maskBorder(borderStroke, itemShape)
+                        )
+                    }
                 }
 
                 Spacer(modifier = Modifier.height(16.dp))
@@ -336,6 +359,28 @@ fun AodStylePickerDialog(
                     Switch(
                         checked = lockEnabled,
                         onCheckedChange = { lockEnabled = it }
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(8.dp))
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 24.dp, vertical = 8.dp)
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = stringResource(R.string.glass_mode),
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Switch(
+                        checked = glassModeEnabled,
+                        onCheckedChange = { glassModeEnabled = it }
                     )
                 }
             }
@@ -560,6 +605,39 @@ fun AodStyleOption(
                             offsetY = 0f
                         )
                     }
+                    SettingsManager.AodStyle.RINGS -> {
+                        RingsAodStyle(
+                            isActive = true,
+                            notifications = emptyList(),
+                            mediaInfo = null,
+                            isCharging = false,
+                            batteryLevel = 80,
+                            animatedTextAlpha = 0f,
+                            offsetY = 0f
+                        )
+                    }
+                    SettingsManager.AodStyle.RESSENCE -> {
+                        RessenceAodStyle(
+                            isActive = true,
+                            notifications = emptyList(),
+                            mediaInfo = null,
+                            isCharging = false,
+                            batteryLevel = 80,
+                            animatedTextAlpha = 0f,
+                            offsetY = 0f
+                        )
+                    }
+                    SettingsManager.AodStyle.SIMPLE_RING -> {
+                        SimpleRingAodStyle(
+                            isActive = true,
+                            notifications = emptyList(),
+                            mediaInfo = null,
+                            isCharging = false,
+                            batteryLevel = 80,
+                            animatedTextAlpha = 0f,
+                            offsetY = 0f
+                        )
+                    }
                 }
             }
 
@@ -612,10 +690,17 @@ fun TextClockOptionsDialog(
     var fontFamilyKey by remember { mutableStateOf(SettingsManager.getTextClockFontFamily(context)) }
     var fontWeightInt by remember { mutableIntStateOf(SettingsManager.getTextClockFontWeight(context)) }
     var isItalic by remember { mutableStateOf(SettingsManager.isTextClockItalic(context)) }
+    var flexWidth by remember { mutableIntStateOf(SettingsManager.getTextClockFlexWidth(context)) }
+    var flexGrade by remember { mutableIntStateOf(SettingsManager.getTextClockFlexGrade(context)) }
+    var flexOpsz by remember { mutableIntStateOf(SettingsManager.getTextClockFlexOpticalSize(context)) }
+    var flexXopq by remember { mutableIntStateOf(SettingsManager.getTextClockFlexThickStroke(context)) }
+    var flexYopq by remember { mutableIntStateOf(SettingsManager.getTextClockFlexThinStroke(context)) }
+    var flexXtra by remember { mutableIntStateOf(SettingsManager.getTextClockFlexCounterWidth(context)) }
+    var flexYtfi by remember { mutableIntStateOf(SettingsManager.getTextClockFlexFigureHeight(context)) }
 
     XenonDialog(
         onDismissRequest = onDismissRequest,
-        properties = DialogProperties(usePlatformDefaultWidth = true),
+        properties = hazeDialogProperties(),
         title = stringResource(R.string.clock_options),
         confirmButtonText = stringResource(R.string.select),
         onConfirmButtonClick = {
@@ -624,6 +709,13 @@ fun TextClockOptionsDialog(
             SettingsManager.setTextClockFontFamily(context, fontFamilyKey)
             SettingsManager.setTextClockFontWeight(context, fontWeightInt)
             SettingsManager.setTextClockItalic(context, isItalic)
+            SettingsManager.setTextClockFlexWidth(context, flexWidth)
+            SettingsManager.setTextClockFlexGrade(context, flexGrade)
+            SettingsManager.setTextClockFlexOpticalSize(context, flexOpsz)
+            SettingsManager.setTextClockFlexThickStroke(context, flexXopq)
+            SettingsManager.setTextClockFlexThinStroke(context, flexYopq)
+            SettingsManager.setTextClockFlexCounterWidth(context, flexXtra)
+            SettingsManager.setTextClockFlexFigureHeight(context, flexYtfi)
             onSave()
         }
     ) {
@@ -646,14 +738,23 @@ fun TextClockOptionsDialog(
                     modifier = Modifier.fillMaxSize(),
                     contentAlignment = Alignment.Center
                 ) {
-                    TextWatchFace(
-                        isActive = true,
-                        overrideLayout = layout,
-                        overrideSubstyle = substyle,
-                        overrideFontFamilyKey = fontFamilyKey,
-                        overrideFontWeightInt = fontWeightInt,
-                        overrideIsItalic = isItalic
-                    )
+                    GlassWatch {
+                        TextWatchFace(
+                            isActive = true,
+                            overrideLayout = layout,
+                            overrideSubstyle = substyle,
+                            overrideFontFamilyKey = fontFamilyKey,
+                            overrideFontWeightInt = fontWeightInt,
+                            overrideIsItalic = isItalic,
+                            overrideFlexWidth = flexWidth,
+                            overrideFlexGrade = flexGrade,
+                            overrideFlexOpticalSize = flexOpsz,
+                            overrideFlexThickStroke = flexXopq,
+                            overrideFlexThinStroke = flexYopq,
+                            overrideFlexCounterWidth = flexXtra,
+                            overrideFlexFigureHeight = flexYtfi
+                        )
+                    }
                 }
             }
 
@@ -746,6 +847,7 @@ fun TextClockOptionsDialog(
                         ) {
                             val families = listOf(
                                 "QUICKSAND" to stringResource(R.string.font_quicksand),
+                                "ROBOTO_FLEX" to stringResource(R.string.font_roboto_flex),
                                 "SANS_SERIF" to stringResource(R.string.font_sans_serif),
                                 "SERIF" to stringResource(R.string.font_serif),
                                 "MONOSPACE" to stringResource(R.string.font_monospace),
@@ -813,9 +915,88 @@ fun TextClockOptionsDialog(
                             onCheckedChange = { isItalic = it }
                         )
                     }
+
+                    // Roboto Flex variation axes, only when that family is selected.
+                    if (fontFamilyKey == "ROBOTO_FLEX") {
+                        FlexAxisSlider(
+                            label = stringResource(R.string.flex_axis_width),
+                            value = flexWidth,
+                            range = 25f..151f,
+                            onValueChange = { flexWidth = it },
+                        )
+                        FlexAxisSlider(
+                            label = stringResource(R.string.flex_axis_grade),
+                            value = flexGrade,
+                            range = -200f..150f,
+                            onValueChange = { flexGrade = it },
+                        )
+                        FlexAxisSlider(
+                            label = stringResource(R.string.flex_axis_optical_size),
+                            value = flexOpsz,
+                            range = 8f..144f,
+                            onValueChange = { flexOpsz = it },
+                        )
+                        FlexAxisSlider(
+                            label = stringResource(R.string.flex_axis_thick_stroke),
+                            value = flexXopq,
+                            range = 27f..175f,
+                            onValueChange = { flexXopq = it },
+                        )
+                        FlexAxisSlider(
+                            label = stringResource(R.string.flex_axis_thin_stroke),
+                            value = flexYopq,
+                            range = 25f..135f,
+                            onValueChange = { flexYopq = it },
+                        )
+                        FlexAxisSlider(
+                            label = stringResource(R.string.flex_axis_counter_width),
+                            value = flexXtra,
+                            range = 323f..603f,
+                            onValueChange = { flexXtra = it },
+                        )
+                        FlexAxisSlider(
+                            label = stringResource(R.string.flex_axis_figure_height),
+                            value = flexYtfi,
+                            range = 560f..788f,
+                            onValueChange = { flexYtfi = it },
+                        )
+                    }
                 }
             }
         }
+    }
+}
+
+/** One Roboto Flex axis: label, current value, and a slider over the font's own range. */
+@Composable
+private fun FlexAxisSlider(
+    label: String,
+    value: Int,
+    range: ClosedFloatingPointRange<Float>,
+    onValueChange: (Int) -> Unit,
+) {
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.Medium,
+                modifier = Modifier.weight(1f)
+            )
+            Text(
+                text = value.toString(),
+                style = MaterialTheme.typography.bodyMedium
+            )
+        }
+        Slider(
+            value = value.toFloat(),
+            onValueChange = { onValueChange(it.roundToInt()) },
+            valueRange = range,
+            modifier = Modifier.fillMaxWidth()
+        )
     }
 }
 
@@ -826,14 +1007,20 @@ fun AnalogClockOptionsDialog(
 ) {
     val context = LocalContext.current
     var substyle by remember { mutableStateOf(SettingsManager.getAnalogClockSubstyle(context)) }
+    var squareMode by remember { mutableStateOf(SettingsManager.getSquareClockMode(context)) }
+    var morphMode by remember { mutableStateOf(SettingsManager.getMorphClockMode(context)) }
+    val isSquare = substyle == SettingsManager.AnalogClockSubstyle.SQUARE
+    val isMorph = substyle == SettingsManager.AnalogClockSubstyle.MORPH
 
     XenonDialog(
         onDismissRequest = onDismissRequest,
-        properties = DialogProperties(usePlatformDefaultWidth = true),
+        properties = hazeDialogProperties(),
         title = stringResource(R.string.clock_options),
         confirmButtonText = stringResource(R.string.select),
         onConfirmButtonClick = {
             SettingsManager.setAnalogClockSubstyle(context, substyle)
+            SettingsManager.setSquareClockMode(context, squareMode)
+            SettingsManager.setMorphClockMode(context, morphMode)
             onSave()
         }
     ) {
@@ -856,10 +1043,82 @@ fun AnalogClockOptionsDialog(
                     modifier = Modifier.fillMaxSize(),
                     contentAlignment = Alignment.Center
                 ) {
-                    AnalogGroupWatchFace(
-                        isActive = true,
-                        overrideSubstyle = substyle
+                    GlassWatch {
+                        if (isSquare) {
+                            SquareClockWatchFace(
+                                isActive = true,
+                                overrideMode = squareMode
+                            )
+                        } else if (isMorph) {
+                            MorphWatchFace(
+                                isActive = true,
+                                overrideMode = morphMode
+                            )
+                        } else {
+                            AnalogGroupWatchFace(
+                                isActive = true,
+                                overrideSubstyle = substyle
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Square clock: analog <-> digital toggle, only relevant for the square face.
+            if (isSquare) {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Text(
+                        text = stringResource(R.string.square_mode),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold
                     )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                        val modes = listOf(
+                            SettingsManager.SquareClockMode.ANALOG to stringResource(R.string.square_mode_analog),
+                            SettingsManager.SquareClockMode.DIGITAL to stringResource(R.string.square_mode_digital)
+                        )
+                        modes.forEachIndexed { index, (mode, label) ->
+                            SegmentedButton(
+                                selected = squareMode == mode,
+                                onClick = { squareMode = mode },
+                                shape = SegmentedButtonDefaults.itemShape(
+                                    index = index,
+                                    count = modes.size
+                                ),
+                                label = { Text(label) }
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Morph clock: analog <-> digital toggle, only relevant for the morph face.
+            if (isMorph) {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Text(
+                        text = stringResource(R.string.morph_mode),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                        val modes = listOf(
+                            SettingsManager.MorphClockMode.ANALOG to stringResource(R.string.morph_mode_analog),
+                            SettingsManager.MorphClockMode.DIGITAL to stringResource(R.string.morph_mode_digital)
+                        )
+                        modes.forEachIndexed { index, (mode, label) ->
+                            SegmentedButton(
+                                selected = morphMode == mode,
+                                onClick = { morphMode = mode },
+                                shape = SegmentedButtonDefaults.itemShape(
+                                    index = index,
+                                    count = modes.size
+                                ),
+                                label = { Text(label) }
+                            )
+                        }
+                    }
                 }
             }
 
@@ -882,7 +1141,12 @@ fun AnalogClockOptionsDialog(
                     val styles = listOf(
                         SettingsManager.AnalogClockSubstyle.CLASSIC to stringResource(R.string.substyle_classic),
                         SettingsManager.AnalogClockSubstyle.PLANETS to stringResource(R.string.substyle_planets),
-                        SettingsManager.AnalogClockSubstyle.ABSTRACT to stringResource(R.string.substyle_abstract)
+                        SettingsManager.AnalogClockSubstyle.ABSTRACT to stringResource(R.string.substyle_abstract),
+                        SettingsManager.AnalogClockSubstyle.SIMPLE to stringResource(R.string.substyle_simple),
+                        SettingsManager.AnalogClockSubstyle.STRETCH to stringResource(R.string.substyle_stretch),
+                        SettingsManager.AnalogClockSubstyle.SQUARE to stringResource(R.string.substyle_square),
+                        SettingsManager.AnalogClockSubstyle.SIMPLE_RING to stringResource(R.string.substyle_simple_ring),
+                        SettingsManager.AnalogClockSubstyle.MORPH to stringResource(R.string.substyle_morph)
                     )
                     styles.forEach { (st, label) ->
                         FilterChip(

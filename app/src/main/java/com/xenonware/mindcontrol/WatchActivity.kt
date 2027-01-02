@@ -78,6 +78,9 @@ import com.xenonware.mindcontrol.ui.res.watchfaces.InlineDotAodStyle
 import com.xenonware.mindcontrol.ui.res.watchfaces.PixelInlineAodStyle
 import com.xenonware.mindcontrol.ui.res.watchfaces.PixelStackedAodStyle
 import com.xenonware.mindcontrol.ui.res.watchfaces.PlanetsAodStyle
+import com.xenonware.mindcontrol.ui.res.watchfaces.RessenceAodStyle
+import com.xenonware.mindcontrol.ui.res.watchfaces.RingsAodStyle
+import com.xenonware.mindcontrol.ui.res.watchfaces.SimpleRingAodStyle
 import com.xenonware.mindcontrol.ui.res.watchfaces.SpinnerAodStyle
 import com.xenonware.mindcontrol.ui.res.watchfaces.StackedAodStyle
 import com.xenonware.mindcontrol.ui.res.watchfaces.StackedDigitalAodStyle
@@ -887,6 +890,45 @@ class WatchActivity : ComponentActivity() {
 
                             SettingsManager.AodStyle.CUBED -> {
                                 CubedAodStyle(
+                                    isActive = isActive,
+                                    notifications = notifications,
+                                    mediaInfo = mediaInfo,
+                                    isCharging = isCharging,
+                                    batteryLevel = batteryLevel,
+                                    animatedTextAlpha = animatedTextAlpha,
+                                    offsetY = 0f,
+                                    isMediaEnabled = isMediaEnabled
+                                )
+                            }
+
+                            SettingsManager.AodStyle.RINGS -> {
+                                RingsAodStyle(
+                                    isActive = isActive,
+                                    notifications = notifications,
+                                    mediaInfo = mediaInfo,
+                                    isCharging = isCharging,
+                                    batteryLevel = batteryLevel,
+                                    animatedTextAlpha = animatedTextAlpha,
+                                    offsetY = 0f,
+                                    isMediaEnabled = isMediaEnabled
+                                )
+                            }
+
+                            SettingsManager.AodStyle.RESSENCE -> {
+                                RessenceAodStyle(
+                                    isActive = isActive,
+                                    notifications = notifications,
+                                    mediaInfo = mediaInfo,
+                                    isCharging = isCharging,
+                                    batteryLevel = batteryLevel,
+                                    animatedTextAlpha = animatedTextAlpha,
+                                    offsetY = 0f,
+                                    isMediaEnabled = isMediaEnabled
+                                )
+                            }
+
+                            SettingsManager.AodStyle.SIMPLE_RING -> {
+                                SimpleRingAodStyle(
                                     isActive = isActive,
                                     notifications = notifications,
                                     mediaInfo = mediaInfo,

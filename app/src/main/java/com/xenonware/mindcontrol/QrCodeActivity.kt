@@ -1,5 +1,7 @@
 package com.xenonware.mindcontrol
 
+import com.xenonware.mindcontrol.ui.res.hazeDialogProperties
+
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -86,7 +88,7 @@ fun QrCodeContent(text: String, onDismiss: () -> Unit) {
 
     XenonDialog(
         onDismissRequest = onDismiss,
-        properties = DialogProperties(decorFitsSystemWindows = true),
+        properties = hazeDialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = true),
         title = stringResource(R.string.qr_code_share),
         containerColor = MaterialTheme.colorScheme.surface,
         confirmContainerColor = MaterialTheme.colorScheme.primary,
